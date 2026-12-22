@@ -1,0 +1,15 @@
+# Salidas de compilación
+obj/
+salida/
+_tmp/
+lv_conf.h
+__pycache__/
+*.pyc
+
+# LVGL se descarga aparte (ver README.md)
+terceros/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+*.log
