@@ -25,7 +25,7 @@
 #define NUBE_2      lv_color_hex(0xF7F7F7)
 #define PULSO       lv_color_hex(0xE6E6E6)
 #define RUTA_LANZAR "/tmp/lino_lanzar"
-#define RUTA_DIR_NOTIS "/mnt/us/lino"
+#define RUTA_DIR_NOTIS "/mnt/us/lino/data"
 
 static int W, H;
 #define U(v) ((int)((int64_t)(v) * W / 1072))

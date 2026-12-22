@@ -4,8 +4,11 @@
 # al salir (trap de EXIT). Lino puede pedir abrir BSH-LVGL y volver a Lino al
 # cerrarlo: el bucle conserva la pausa de la interfaz de stock entre apps.
 
-DIR="/mnt/us/lvglprueba"
-LOG="${DIR}/lino.log"
+DIR="/mnt/us/lino"
+# BSH-LVGL es una app externa opcional: sigue viviendo en su carpeta.
+BSH_DIR="/mnt/us/lvglprueba"
+mkdir -p "${DIR}/data" "${DIR}/config" "${DIR}/apps" "${DIR}/logs"
+LOG="${DIR}/logs/lino.log"
 cd "${DIR}" || exit 1
 
 trap "" TERM
@@ -51,7 +54,10 @@ while :; do
     echo "app solicitada: ${app}" >>"${LOG}"
     case "${app}" in
         bshlvgl)
-            "${DIR}/bshlvgl" >>"${DIR}/bshlvgl.log" 2>&1
+            # BSH-LVGL carga sus fuentes desde su propio directorio: lanzarlo
+            # desde ahí sin cambiar el cwd del supervisor (que debe seguir
+            # siendo /mnt/us/lino para relanzar Lino con sus Inter).
+            ( cd "${BSH_DIR}" && ./bshlvgl >>"${BSH_DIR}/bshlvgl.log" 2>&1 )
             echo "app salida: $?" >>"${LOG}"
             ;;
         *)

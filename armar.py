@@ -5,7 +5,7 @@ Qué hace:
   2. Compila LVGL en obj/ y lo archiva como obj/liblvgl.a (reutiliza objetos).
   3. Convierte los SVG de iconos/ en obj/lino_iconos.c/.h.
   4. Enlaza main.c + kindle_pantalla.c + lino.c con LVGL (ARMv7 estático).
-  5. Deja en salida/lvglprueba/ el binario y las fuentes; en salida/documents/
+  5. Deja en salida/lino/ el binario y las fuentes; en salida/documents/
      genera Lino.sh, el lanzador de biblioteca con el icono de Lino incrustado.
 
 Requisitos:
@@ -28,7 +28,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 LVGL = os.environ.get("LVGL") or os.path.join(AQUI, "terceros", "lvgl-9.6.0")
 OBJ = os.path.join(AQUI, "obj")
 SALIDA = os.path.join(AQUI, "salida")
-DEST = os.path.join(SALIDA, "lvglprueba")
+DEST = os.path.join(SALIDA, "lino")
 DOCS = os.path.join(SALIDA, "documents")
 OBJETIVO = ["-target", "arm-linux-musleabihf", "-mcpu=cortex_a9"]
 
@@ -148,7 +148,7 @@ def main():
         icono = "# Icon: data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
     with open(os.path.join(DOCS, "Lino.sh"), "w", newline="\n", encoding="ascii") as f:
         f.write("#!/bin/sh\n# Name: Lino Inicio\n# Author: Lino\n" + icono +
-                "\n# DontUseFBInk\n\n/mnt/us/lvglprueba/lino.sh\n")
+                "\n# DontUseFBInk\n\n/mnt/us/lino/lino.sh\n")
 
     exe = os.path.join(DEST, "lino")
     propios = [os.path.join(AQUI, n) for n in ("main.c", "kindle_pantalla.c", "lino.c")]

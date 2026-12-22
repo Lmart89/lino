@@ -22,7 +22,7 @@ ajustes rápidos.
   - Brillo en cinco posiciones (0, 6, 12, 18, 24 de `flIntensity`).
   - Notificaciones: borrar una o **Borrar todo**.
   - Engranaje para Ajustes y botón **Cerrar**.
-- **Notificaciones locales:** se leen de `/mnt/us/lino/notificaciones.tsv`
+- **Notificaciones locales:** se leen de `/mnt/us/lino/data/notificaciones.tsv`
   (`hora<TAB>título<TAB>texto`, una por línea). Si no existe, Lino muestra una bienvenida.
 - **Ajustes y Acerca de Lino.**
 - **Pantalla de reposo** propia (ya conectada a `powerd`, pendiente de validar en el PW3).
@@ -55,13 +55,14 @@ Requisitos:
 python armar.py
 ```
 
-El resultado queda en `salida/`:
+El resultado queda en `salida/`. El runtime completo se instala en su propia carpeta
+**`/mnt/us/lino/`**, separado de `/mnt/us/lvglprueba/` y del resto de pruebas nativas:
 
 | Archivo | Uso |
 | --- | --- |
-| `salida/lvglprueba/lino` | Binario ARMv7 estático para PW3/PW4/K4 (probado en PW3) |
-| `salida/lvglprueba/lino.sh` | Supervisor de sesión: pausa Amazon, lanza Lino, gestiona la vuelta desde BSH-LVGL y restaura al salir |
-| `salida/lvglprueba/Inter-*.ttf` | Fuentes Inter que Lino carga al arrancar |
+| `salida/lino/lino` | Binario ARMv7 estático para PW3/PW4/K4 (probado en PW3) |
+| `salida/lino/lino.sh` | Supervisor de sesión: pausa Amazon, lanza Lino, gestiona la vuelta desde BSH-LVGL y restaura al salir |
+| `salida/lino/Inter-*.ttf` | Fuentes Inter que Lino carga al arrancar |
 | `salida/documents/Lino.sh` | Lanzador de biblioteca **Lino Inicio** con el icono de Lino incrustado |
 
 `armar.py` genera `lv_conf.h` y compila LVGL solo la primera vez; después reutiliza `obj/` y
@@ -72,16 +73,19 @@ solo recompila lo que haya cambiado. No usa SQLite ni KOReader.
 Con el Kindle por SSH/SCP (por ejemplo en `192.168.1.3:2222`):
 
 ```sh
-scp salida/lvglprueba/lino salida/lvglprueba/lino.sh \
-    salida/lvglprueba/Inter-*.ttf root@KINDLE:/mnt/us/lvglprueba/
+ssh root@KINDLE 'mkdir -p /mnt/us/lino/data /mnt/us/lino/config /mnt/us/lino/apps /mnt/us/lino/logs'
+scp salida/lino/lino salida/lino/lino.sh \
+    salida/lino/Inter-*.ttf root@KINDLE:/mnt/us/lino/
 scp salida/documents/Lino.sh root@KINDLE:/mnt/us/documents/
 ```
 
 Luego abre **Inicio** en la biblioteca del Kindle: la tarjeta **Lino** aparece en «Desde tu
-biblioteca». Al tocarla se ejecuta `/mnt/us/lvglprueba/lino.sh` y se abre Lino. Si ya tenías la
+biblioteca». Al tocarla se ejecuta `/mnt/us/lino/lino.sh` y se abre Lino. Si ya tenías la
 biblioteca abierta, refresca el inicio (o reinicia la interfaz) para ver el icono.
 
-Para lanzarlo a mano: `cd /mnt/us/lvglprueba && ./lino.sh`.
+Para lanzarlo a mano: `cd /mnt/us/lino && ./lino.sh`. Los datos de Lino viven en
+`/mnt/us/lino/data/` (notificaciones, y en el futuro calendario y notas), la configuración en
+`/mnt/us/lino/config/` y los futuros mini-apps/recursos en `/mnt/us/lino/apps/`.
 
 La tarjeta **Continuar / Biblia** necesita que BSH-LVGL esté instalado en
 `/mnt/us/lvglprueba/bshlvgl`; sin él, Lino funciona igual y avisa de que la app no está
@@ -107,14 +111,28 @@ disponible. El acceso **Kindle** cierra Lino y devuelve la biblioteca de Amazon.
 La explicación detallada, las pruebas realizadas y los límites conocidos están en
 [`docs/LINO.md`](docs/LINO.md).
 
+## Hacia una tableta Lino (v2)
+
+El siguiente salto está planificado y diseñado en
+[`docs/TABLET_V2.md`](docs/TABLET_V2.md): inicio con páginas deslizables, cajón de
+aplicaciones, mini-apps integradas y widgets redimensionables (Calendario 2×2, 4×2 y 4×4;
+Notas), con todo el estado en `/mnt/us/lino/`.
+
+Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
+[Agenda con calendario](docs/diseno/02_agenda.png) ·
+[Cajón de apps](docs/diseno/03_cajon_apps.png) ·
+[Editar tamaño del widget](docs/diseno/04_organizar.png).
+
 ## Estado y próximos pasos
 
 Probado en **PW3 5.16.2.1.1**: inicio, panel por toque y por deslizamiento, cierre por
 deslizamiento, Ajustes, Acerca de, azulejo Luz, Borrado de notificaciones, lanzamiento desde
 la biblioteca, ida y vuelta a BSH-LVGL y salida a la biblioteca de Amazon.
 
-El build autónomo de este repositorio (874.600 bytes) se desplegó y pasó estas pruebas en el
-PW3 el 21 dic 2026.
+El build autónomo actual (880.936 bytes, md5 `d47bcb28566297906192ee42a8d63886`) vive en su
+carpeta propia `/mnt/us/lino/` y pasó las pruebas en el PW3 el 21 dic 2026: lanzamiento desde
+la tarjeta de biblioteca, panel, ida y vuelta a BSH-LVGL y salida a la biblioteca de Amazon.
+El binario de la etapa anterior quedó en `/mnt/us/lvglprueba/lino.anterior` como respaldo.
 
 Pendiente / mejoras abiertas:
 

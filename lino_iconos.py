@@ -24,6 +24,8 @@ ICONOS = [
     ("li_battery", os.path.join(LINO, "battery.svg"), 56, 56),
     ("li_apps", os.path.join(UI, "apps.svg"), 56, 56),
     ("li_arrow", os.path.join(UI, "arrow.svg"), 56, 56),
+    ("li_calendar", os.path.join(UI, "calendar.svg"), 56, 56),
+    ("li_notes", os.path.join(UI, "notes.svg"), 56, 56),
 ]
 
 

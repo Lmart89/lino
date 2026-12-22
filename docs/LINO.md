@@ -52,7 +52,7 @@ repositorio. La única relación funcional con BSH-LVGL es el puente opcional qu
 
 ## Fuentes de datos
 
-- **Notificaciones:** `/mnt/us/lino/notificaciones.tsv`. Una notificación por línea:
+- **Notificaciones:** `/mnt/us/lino/data/notificaciones.tsv`. Una notificación por línea:
   `hora<TAB>título<TAB>texto`. Se leen hasta 12 y se muestran las 3 primeras. Borrar una o
   todo reescribe el archivo. Si no existe, Lino muestra una notificación de bienvenida en
   memoria hasta que el usuario la quite.
@@ -75,22 +75,24 @@ repositorio. La única relación funcional con BSH-LVGL es el puente opcional qu
 5. copia las fuentes Inter, `lino.sh` y genera `salida/documents/Lino.sh`.
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
-están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lvglprueba/lino`
-(aproximadamente 874,6 KB con la configuración actual), `salida/lvglprueba/lino.sh`,
-`salida/lvglprueba/Inter-*.ttf` y `salida/documents/Lino.sh`.
+están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
+(aproximadamente 880,9 KB con la configuración actual), `salida/lino/lino.sh`,
+`salida/lino/Inter-*.ttf` y `salida/documents/Lino.sh`.
 
 `obj/` y `salida/` están ignorados por git. Cambiar la configuración de LVGL borra `obj/`
 automáticamente para recompilarla.
 
 ## Instalación y arranque
 
-1. Copiar `lino`, `lino.sh` e `Inter-*.ttf` a `/mnt/us/lvglprueba/`.
+1. Crear `/mnt/us/lino/{data,config,apps,logs}` y copiar `lino`, `lino.sh` e
+   `Inter-*.ttf` a `/mnt/us/lino/`. Lino vive en su propia carpeta, separada de
+   `/mnt/us/lvglprueba/` (donde siguen BSH-LVGL y las demás pruebas nativas).
 2. Copiar `Lino.sh` a `/mnt/us/documents/`. Es un scriptlet de Kindle: metadatos `# Name:
    Lino Inicio`, icono PNG de 1024×1536 incrustado en `# Icon:` y `# DontUseFBInk`.
 3. En el Kindle: Inicio → «Desde tu biblioteca» → **Lino**. La tarjeta lleva una cuadrícula de
    apps y el texto «Lino / Inicio nativo». Si el inicio ya estaba abierto antes de copiar el
    lanzador, hay que refrescar/cerrar el inicio para verlo.
-4. El scriptlet ejecuta `/mnt/us/lvglprueba/lino.sh`.
+4. El scriptlet ejecuta `/mnt/us/lino/lino.sh`.
 
 El Kindle puede estar con la biblioteca abierta: `lino.sh` pausa `awesome` y
 `JunoStatusBarDriver`, oculta la barra de estado, descarga splash/screensaver y solo entonces
@@ -98,7 +100,7 @@ abre Lino. `trap 'restaurar' 0` reanuda esos procesos y reabre el inicio de Amaz
 cualquier vía de salida. `cvm` no se detiene para que powerd siga atendiendo el botón;
 `main.c` detecta si la biblioteca repinta encima y restaura el framebuffer de Lino.
 
-Para lanzar sin pasar por la biblioteca: `cd /mnt/us/lvglprueba && ./lino.sh`.
+Para lanzar sin pasar por la biblioteca: `cd /mnt/us/lino && ./lino.sh`.
 
 ## Verificación en PW3
 
@@ -111,7 +113,7 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   Acerca de que se salía de la tarjeta (texto más corto y ancho limitado).
 - Luz: de Media (`flIntensity` 10) a Alta (18); el panel muestra «Alta · 3/4». Se restauró el
   valor 10 al terminar.
-- Borrar todo deja `/mnt/us/lino/notificaciones.tsv` vacío y quita el contador de la campana.
+- Borrar todo deja `/mnt/us/lino/data/notificaciones.tsv` vacío y quita el contador de la campana.
 - La tarjeta **Lino** apareció en primera posición de «Desde tu biblioteca»; tocarla ejecutó
   el lanzador de shell y abrió Lino. Capturas 10 y 11.
 - Biblia abre BSH-LVGL 1.0 (Lino registra salida 42); Ajustes → Salir de BSH-LVGL relanza Lino
@@ -123,6 +125,12 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   comprobaron inicio, panel por toque y por deslizamiento, Ajustes desde el engranaje,
   ida y vuelta a BSH-LVGL y salida normal a Amazon. El binario anterior quedó como
   `/mnt/us/lvglprueba/lino.anterior`.
+- **Raíz propia `/mnt/us/lino`:** el 21 dic 2026 a las 22:58 se migró la instalación a su
+  carpeta dedicada (`lino` de 880.936 bytes, md5
+  `d47bcb28566297906192ee42a8d63886`; `lino.sh`; fuentes; `data/notificaciones.tsv`;
+  `logs/lino.log`). Se arrancó con `/mnt/us/lino/lino.sh` y desde la tarjeta **Lino** de la
+  biblioteca, se comprobaron el panel, la ida y vuelta a BSH-LVGL (ejecutándolo desde su
+  propia carpeta para que encuentre sus fuentes) y la salida normal a Amazon.
 
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `11_lanzado_desde_lanzador.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
