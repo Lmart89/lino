@@ -1,6 +1,6 @@
 # Lino: notas técnicas y estado
 
-Estado: **prototipo 0.1**, probado en un Kindle PW3 el 21 de diciembre de 2026. Lino es el
+Estado: **prototipo 0.2 (Fase 1)**, probado en un Kindle PW3 el 21 de diciembre de 2026. Lino es el
 nombre inicial del proyecto y puede cambiar. Todavía no sustituye a la biblioteca de Amazon
 en el arranque: se abre desde su tarjeta de la biblioteca o desde una shell.
 
@@ -18,10 +18,16 @@ repositorio. La única relación funcional con BSH-LVGL es el puente opcional qu
   Wi-Fi/batería a la derecha. Toda la barra es zona de gesto para abrir el panel.
 - Reloj Inter Bold de 130 px, fecha en español y saludo según la hora.
 - Tarjeta negra Continuar con **Bible Study Hub** si el binario `bshlvgl` existe.
-- Rejilla de ocho accesos (4 × 2): Biblia, Panel, Ajustes, Acerca de, Kindle, Refrescar,
-  Reposo y Wi-Fi.
-- Tarjeta de ayuda «Panel de notificaciones» que también abre el panel; píldora de navegación
-  inferior y versión.
+- **Página 0 — Inicio:** ocho accesos (4 × 2): Apps, Calendario, Notas, Ajustes / Biblia,
+  Panel, Calculadora, Wi-Fi. Calendario, Notas y Calculadora son marcadores de próximas fases.
+- **Página 1 — Agenda:** tarjeta de presentación del Calendario redimensionable (Fase 2).
+  Se llega deslizando de derecha a izquierda sobre una zona libre de la página; a la inversa
+  se vuelve a Inicio. El pie tiene indicador de dos puntos, ayuda contextual y **Organizar**
+  (aviso de próxima fase).
+- **Cajón de aplicaciones:** capa sobre Inicio; se abre con el acceso **Apps** o deslizando
+  hacia arriba en la página. Registro mínimo actual: Ajustes, Acerca de, Bible Study Hub y
+  Biblioteca Kindle. Chips **Todas / Lino / Accesos** filtran la rejilla. Se cierra con la
+  flecha atrás; las acciones internas cierran el cajón antes de abrir su página o salir.
 - Temporizador de 20 s que actualiza reloj, estado de batería/Wi-Fi y brillo.
 
 ### Panel deslizable
@@ -34,8 +40,9 @@ repositorio. La única relación funcional con BSH-LVGL es el puente opcional qu
   a soltar.
 - Cuatro azulejos de 478 × 148 px: Wi-Fi, Luz, Reposo y Refrescar. El estado activo es negro
   con icono/texto blancos; el inactivo es gris claro con tinta.
-- Brillo: control de 0 a 4 con pista fina, tirador amplio y etiqueta de nivel. Los valores
-  enviados a `com.lab126.powerd flIntensity` son 0, 6, 12, 18 y 24.
+- Brillo: control de 0 a 4 con pista fina, tirador amplio y etiqueta de nivel; **−** y **+**
+  a los lados avanzan un paso (útil en tinta sin apuntar al tirador). Los valores enviados a
+  `com.lab126.powerd flIntensity` son 0, 6, 12, 18 y 24.
 - Lista de hasta tres notificaciones, con icono, título, texto de hasta dos líneas, hora y
   botón ×. **Borrar todo** vacía la lista. Sin notificaciones se muestra una tarjeta con
   explicación.
@@ -76,7 +83,7 @@ repositorio. La única relación funcional con BSH-LVGL es el puente opcional qu
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(aproximadamente 880,9 KB con la configuración actual), `salida/lino/lino.sh`,
+(aproximadamente 871,5 KB con la configuración actual), `salida/lino/lino.sh`,
 `salida/lino/Inter-*.ttf` y `salida/documents/Lino.sh`.
 
 `obj/` y `salida/` están ignorados por git. Cambiar la configuración de LVGL borra `obj/`
