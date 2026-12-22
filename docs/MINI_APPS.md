@@ -1,8 +1,9 @@
 # Mini-apps y add-ons de Lino — contrato v1
 
-Estado: **Fase 0** (22 dic 2026). Contrato congelado para `api = 1`, esqueleto del SDK y
-validador de paquetes. La integración en el menú de Lino corresponde a las fases 1–2; este
-documento es la referencia para no acoplar las apps a `lino.c`.
+Estado: **fases 0–2 implementadas** (22 dic 2026). Contrato congelado para `api = 1`,
+esqueleto del SDK, validador, escáner/registro y lanzamiento con vuelta a Lino desde el
+cajón y Ajustes → Aplicaciones. Las fases 3–5 (SDK gráfico, primeras apps, dock/widgets)
+siguen pendientes. Este documento es la referencia para no acoplar las apps a `lino.c`.
 
 ## 1. Dos vías de extensión
 
@@ -64,15 +65,19 @@ Reglas para el escáner y el validador:
 - El icono se convierte en tiempo de escaneo a las máscaras A8 que use Lino. La app entrega
   solo su PNG original; no se incrusta en el binario de Lino.
 
-El validador de referencia es `sdk/validar_paquete.py`. La Fase 1 reutilizará estas reglas en
-el escáner de dispositivos, que además generará la caché y los iconos.
+El validador de referencia es `sdk/validar_paquete.py`; su implementación canónica es
+`lino_apps_validar.py`, compartida con el escáner del dispositivo. El escáner `lino_apps.py`
+aplica estas reglas, genera la caché y los iconos.
 
 ## 3. Ciclo de vida
 
 1. Lino escribe `/tmp/lino_lanzar` con `app:<id>` y termina con código **42** (el mismo
    mecanismo que ya usa para los lanzadores externos).
-2. `lino.sh` consulta el registro validado, prepara las carpetas privadas de datos y el
-   log, y ejecuta el binario de la app con su carpeta como directorio de trabajo.
+2. `lino.sh` valida el id contra `/mnt/us/lino/cache/apps/lanzar_<id>.sh` (generado por el
+   escáner, nunca un comando del manifiesto), prepara las carpetas privadas de datos y el
+   log, y ejecuta el binario con su carpeta como directorio de trabajo. La interfaz de
+   Amazon sigue pausada: un add-on nativo dibuja en el framebuffer como Lino; no se reactiva
+   `awesome` para él.
 3. Mientras el add-on está abierto no corre Lino: hay un solo dueño de pantalla, táctil y
    framebuffer. La app recibe:
 
@@ -91,17 +96,23 @@ el escáner de dispositivos, que además generará la caché y los iconos.
 
 El add-on no conserva estado visual entre aperturas: guarda lo que necesite en
 `LINO_APP_DATA`. Los logs de supervisor van a `/mnt/us/lino/logs/lino.log` y la salida de la
-app a un log por app en `/mnt/us/lino/logs/apps/<id>.log` (implementación de Fase 1–2).
+app a `/mnt/us/lino/logs/apps/<id>.log`.
 
 En `api = 1` no hay proceso residente, notificaciones ni servicio en segundo plano. El
 usuario vuelve con la interfaz estándar del SDK (cabecera con atrás).
 
 ## 4. Descubrimiento e integración visual
 
-Un escáner nuevo (`lino_apps.py`, Fase 1) se ejecutará al arrancar Lino y después de volver
-de cada app. Leerá los manifiestos, validará y generará de forma atómica
-`/mnt/us/lino/cache/apps/manifest.tsv` y los iconos A8. Lino los carga con un registro
-`lino_apps.c/.h` equivalente al de lanzadores.
+El escáner `lino_apps.py` se ejecuta al arrancar Lino y después de volver de cualquier app
+(incluidos los lanzadores externos). Lee los manifiestos, valida y genera de forma atómica
+`/mnt/us/lino/cache/apps/manifest.tsv`, los iconos A8 (`icono_<id>.a8` de 160×240 para el
+cajón e `icono_<id>_mini.a8` de 56×56 para listas) y los lanzadores
+`lanzar_<id>.sh`. Lino los carga con `lino_apps.c/.h`, que expone
+`lino_apps_total()`, `lino_app()`, `lino_apps_cargar()` y `lino_apps_liberar()`.
+
+Variables de prueba: `LINO_APPS_DIR`, `LINO_APPS_CACHE`, `LINO_APPS_DATA` y
+`LINO_APPS_CONFIG` para el escáner; `LINO_APPS_MANIFEST` para el lector de Lino.
+Una carpeta `.disabled` dentro del paquete lo oculta en el siguiente escaneo.
 
 Exposición por oleadas:
 
@@ -157,11 +168,45 @@ Todas se construyen como ejecutables independientes y se instalan copiando su ca
 
 | Fase | Entrega | Criterio para cerrar |
 | --- | --- | --- |
-| **0 — Contrato** | Este documento, `sdk/`, validador, plantilla compilable y pruebas | La plantilla empacada valida; los casos inválidos se rechazan |
-| **1 — Registro** | `lino_apps.py`, caché de apps/iconos y `lino_apps.c/.h` | Copiar una carpeta válida la registra; un manifiesto roto no afecta a Lino |
-| **2 — Lanzar y volver** | `app:<id>` en `lino.sh`, cajón y Ajustes → Aplicaciones | Un add-on real abre, sale y Lino vuelve en el PW3 |
+| **0 — Contrato** | Hecha: este documento, `sdk/`, validador, plantilla compilable y pruebas | La plantilla empacada valida; los casos inválidos se rechazan |
+| **1 — Registro** | Hecha: `lino_apps.py`, `lino_apps_validar.py`, caché de apps/iconos y `lino_apps.c/.h` | Copiar una carpeta válida la registra; un manifiesto roto no afecta a Lino |
+| **2 — Lanzar y volver** | Hecha: `app:<id>` en `lino.sh`, cajón y Ajustes → Aplicaciones | Un add-on real abre, sale y Lino vuelve en el PW3 |
 | **3 — SDK y primera vertical** | SDK de interfaz, plantilla definitiva y Calculadora en su repo | Calculadora se instala y funciona desde el cajón |
 | **4 — KindlePad y Archivos** | KindlePad con icono propio, notas, teclado y persistencia; Archivos en solo lectura | Ambas se instalan por separado y vuelven a Lino; KindlePad conserva notas |
 | **5 — Dock, widgets y dureza** | Asignación de add-ons al dock, acciones, widget de notas y pruebas de fallos | Reasignar persiste; widget se actualiza; borrar/crashear una app no rompe Lino |
 
 La Fase 0 no modifica `lino.c`, `lino.sh` ni el binario actual de Lino.
+
+## 8. Estado verificado (fases 0–2, 22 dic 2026)
+
+- Build de Lino: **1.011.088 bytes**, md5 `6a74788295402cbe35710b2d39fabc79`.
+  `lino.sh` `291281e18c772c17bfcfaf8d5716cfd2`, `lino_apps.py`
+  `07ea2500fce148e612cbff6e18498c55`, `lino_apps_validar.py`
+  `7f4a53b30e4f2b0b6ff942e27e56c96f`.
+- **18 pruebas** (`sdk/pruebas`): 13 de contrato y 5 del escáner (paquete válido,
+  inválido, `.disabled`, id duplicado y limpieza de caché). La plantilla ARM valida y los
+  add-ons inválidos se omiten con diagnóstico.
+- **PW3 con la plantilla temporal `hola`:** el cajón mostró **Hola Lino** antes de los nueve
+  lanzadores; Ajustes → Aplicaciones mostró la tarjeta `Hola Lino 0.1.0` con descripción.
+  Al tocar la tarjeta, Lino salió con 42, el supervisor registró `app solicitada: app:hola`,
+  `addon solicitado: hola` y la salida de la app fue `0`, con
+  `logs/apps/hola.log` = «Hola desde hola (api 1)» / datos en `/mnt/us/lino/data/apps/hola`.
+  Después volvió solo a Lino (PID nuevo) y reescaneó `addons: 1`.
+- **Interfaz pausada durante el add-on:** se sustituyó temporalmente el ejecutable por uno
+  que duerme 8 s; en marcha, `lino` no estaba y `awesome` seguía en estado `T`. La pantalla
+  mantuvo el último cuadro de Lino, sin que la biblioteca de Amazon la tapara. Al salir
+  volvió Lino (PID nuevo).
+- **Corrección del validador en el PW3:** `os.access(X_OK)` devolvía `False` en `/mnt/us`
+  (FUSE) aunque el archivo fuera 0777; ahora se comprueban los bits de ejecución del modo
+  POSIX. Tras el arreglo el escáner aceptó el paquete.
+- **Limpieza:** se borró el add-on temporal, el supervisor volvió a registrar
+  `addons: 0 apps` y vació iconos/lanzadores de la caché. El PW3 quedó con Lino abierto,
+  brillo 13, `PS=0`, sin add-ons de prueba.
+
+Capturas: `80_fase10_pw3_cajon_addon.png`, `81_fase10_pw3_ajustes_apps.png`,
+`82_fase10_pw3_addon_en_marcha.png`, `83_fase10_host_cajon_addons.png`,
+`84_fase10_host_ajustes_apps.png`.
+
+No están en esta entrega: el SDK gráfico, las apps reales, el interruptor UI de
+habilitar/deshabilitar (por ahora se usa el archivo `.disabled`), las acciones rápidas, el dock
+dinámico y los widgets de add-ons.

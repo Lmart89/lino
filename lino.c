@@ -16,6 +16,7 @@
 #include "kindle_pantalla.h"
 #include "lino_datos.h"
 #include "lino_lanzadores.h"
+#include "lino_apps.h"
 #include "lino_fondos.h"
 #include "lino_teclado.h"
 
@@ -730,7 +731,7 @@ static void lino_abrir_panel_interno(void) {
 
 static void pagina_cerrar_cb(lv_event_t *e) {
     (void)e;
-    if (pagina_tipo == 3) { lino_abrir_ajustes(); return; }
+    if (pagina_tipo == 3 || pagina_tipo == 4) { lino_abrir_ajustes(); return; }
     if (pagina) { lv_obj_delete(pagina); pagina = NULL; }
     pagina_tipo = 0;
     aj_wifi_val = aj_brillo_val = NULL;
@@ -905,6 +906,8 @@ void lino_abrir_fondos(const char *tipo) {
 static void fondo_abrir_async(void *p) { lino_abrir_fondos((const char *)p); }
 static void al_ajuste_fondo(lv_event_t *e) { (void)e; lv_async_call(fondo_abrir_async, "inicio"); }
 static void al_ajuste_reposo(lv_event_t *e) { (void)e; lv_async_call(fondo_abrir_async, "reposo"); }
+static void cajon_addon_cb(lv_event_t *e);
+static void al_ajuste_apps(lv_event_t *e) { (void)e; lino_abrir_apps(); }
 
 void lino_abrir_ajustes(void) {
     lino_cerrar_cajon();
@@ -932,6 +935,12 @@ void lino_abrir_ajustes(void) {
     else snprintf(vf, sizeof vf, "%.26s", sf);
     pagina_fila(pagina, y, &li_moon, "Imagen de reposo", vf, al_ajuste_reposo);
     y += U(128);
+    int na = lino_apps_total();
+    char ca[48];
+    if (na <= 0) snprintf(ca, sizeof ca, "Ninguna");
+    else snprintf(ca, sizeof ca, "%d app%s", na, na == 1 ? "" : "s");
+    pagina_fila(pagina, y, &li_apps, "Aplicaciones", ca, al_ajuste_apps);
+    y += U(128);
     pagina_fila(pagina, y, &li_info, "Acerca de Lino", "Lino " LINO_VERSION, al_ajuste_acerca);
     y += U(128);
     pagina_fila(pagina, y, &li_refresh, "Actualizar pantalla", NULL, al_ajuste_refrescar);
@@ -940,6 +949,58 @@ void lino_abrir_ajustes(void) {
     lv_obj_t *pie = texto_en(pagina, f_texto, "Lino " LINO_VERSION "  ·  interfaz nativa para Kindle",
                              0, 0, GRIS_2);
     lv_obj_align(pie, LV_ALIGN_BOTTOM_MID, 0, -U(34));
+    kp_limpiar();
+}
+
+void lino_abrir_apps(void) {
+    lino_cerrar_cajon();
+    pagina_crear("Aplicaciones", 4);
+    lv_obj_t *pg = pagina;
+    int n = lino_apps_total();
+    char subtitulo[80];
+    snprintf(subtitulo, sizeof subtitulo, "%d add-on%s · /mnt/us/lino/apps",
+             n, n == 1 ? "" : "s");
+    texto_en(pg, f_texto, subtitulo, U(52), U(108), GRIS_2);
+
+    lv_obj_t *lista = caja(pg);
+    lv_obj_set_pos(lista, 0, U(160));
+    lv_obj_set_size(lista, W, H - U(160));
+    lv_obj_add_flag(lista, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(lista, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(lista, LV_SCROLLBAR_MODE_OFF);
+
+    if (n == 0) {
+        lv_obj_t *msg = texto_en(lista, f_cuerpo,
+            "No hay add-ons instalados.\nCopia una carpeta con lino-app.tsv, exec e icon.png en /mnt/us/lino/apps y reinicia Lino.",
+            U(52), U(30), GRIS);
+        lv_obj_set_width(msg, U(968));
+        lv_label_set_long_mode(msg, LV_LABEL_LONG_MODE_WRAP);
+    }
+    for (int i = 0; i < n; i++) {
+        LinoMiniApp *app = lino_app(i);
+        if (!app) continue;
+        lv_obj_t *c = caja_clic(lista);
+        lv_obj_set_pos(c, U(48), U(20) + i * U(164));
+        lv_obj_set_size(c, U(976), U(148));
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(c, BLANCO, 0);
+        lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_border_width(c, U(2), 0);
+        lv_obj_set_style_border_color(c, LINEA, 0);
+        lv_obj_set_style_radius(c, U(26), 0);
+        pulsable(c, cajon_addon_cb, app);
+        lv_obj_t *im = imagen(c, &app->imagen_mini, TINTA);
+        lv_obj_align(im, LV_ALIGN_LEFT_MID, U(26), 0);
+        texto_en(c, f_app, app->nombre, U(108), U(24), TINTA);
+        lv_obj_t *ver = texto_en(c, f_texto, app->version, 0, U(30), GRIS);
+        lv_obj_align(ver, LV_ALIGN_TOP_RIGHT, -U(28), 0);
+        const char *res = app->resumen[0] ? app->resumen : "Add-on de Lino";
+        lv_obj_t *rs = texto_en(c, f_texto, res, U(108), U(68), GRIS);
+        lv_obj_set_width(rs, U(810));
+        lv_label_set_long_mode(rs, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(rs, lv_font_get_line_height(f_texto));
+        texto_en(c, f_micro, "Toca para abrir", U(108), U(106), GRIS_2);
+    }
     kp_limpiar();
 }
 
@@ -2290,6 +2351,19 @@ static void cajon_lanzador_cb(lv_event_t *e) {
     cb_salir(NULL);
 }
 
+static void cajon_addon_cb(lv_event_t *e) {
+    LinoMiniApp *app = lv_event_get_user_data(e);
+    if (!app || !app->id[0]) return;
+    FILE *f = fopen(RUTA_LANZAR, "w");
+    if (!f) { avisar("No se puede abrir la app"); return; }
+    /* Protocolo Fase 2: lino.sh valida el id y ejecuta el lanzador generado
+       en cache/apps con el entorno LINO_APP_* y su carpeta de datos. */
+    fprintf(f, "app:%s\n", app->id);
+    fclose(f);
+    codigo_salida = 42;
+    cb_salir(NULL);
+}
+
 static void cajon_cerrar_cb(lv_event_t *e) { (void)e; lino_cerrar_cajon(); }
 
 static void cajon_tile(lv_obj_t *p, int cx, int y, LinoLanzador *app) {
@@ -2315,24 +2389,59 @@ static void cajon_tile(lv_obj_t *p, int cx, int y, LinoLanzador *app) {
     lv_obj_set_pos(l, cx - U(95), y + U(250));
 }
 
+static void cajon_addon_tile(lv_obj_t *p, int cx, int y, LinoMiniApp *app) {
+    lv_obj_t *c = caja_clic(p);
+    lv_obj_set_pos(c, cx - U(80), y);
+    lv_obj_set_size(c, U(160), U(240));
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(c, BLANCO, 0);
+    lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(c, U(12), 0);
+    lv_obj_set_style_border_width(c, U(1), 0);
+    lv_obj_set_style_border_color(c, LINEA, 0);
+    lv_obj_set_style_clip_corner(c, true, 0);
+    pulsable(c, cajon_addon_cb, app);
+    lv_obj_t *im = imagen(c, &app->imagen, TINTA);
+    lv_image_set_pivot(im, app->ancho / 2, app->alto / 2);
+    lv_image_set_scale(im, (uint32_t)(256 * U(160) / app->ancho));
+    lv_obj_center(im);
+    lv_obj_t *l = texto(p, f_micro, app->nombre);
+    lv_obj_set_width(l, U(190));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_pos(l, cx - U(95), y + U(250));
+}
+
 static void cajon_redibujar(void) {
     if (!cajon_lista) return;
     lv_obj_clean(cajon_lista);
-    int total = lino_lanzadores_total();
+    int total_addons = lino_apps_total();
+    int total_lanzadores = lino_lanzadores_total();
+    int total = total_addons + total_lanzadores;
     if (total == 0) {
-        texto_en(cajon_lista, f_texto, "No hay lanzadores de aplicaciones en /mnt/us/documents",
+        texto_en(cajon_lista, f_texto,
+                 "No hay add-ons en /mnt/us/lino/apps ni lanzadores en /mnt/us/documents",
                  U(56), U(20), GRIS);
         return;
     }
-    /* Como máximo 5 iconos por fila; el icono es el del propio lanzador. */
+    /* Como máximo 5 iconos por fila. Primero los add-ons de Lino (icono propio
+       160×240) y después los lanzadores descubiertos en Documentos. */
     const int cols = 5;
     int colw = (W - U(96)) / cols;
     int x0 = U(48) + colw / 2;
     int pitch = U(300);
     for (int i = 0; i < total; i++) {
-        LinoLanzador *app = lino_lanzador(i);
-        if (!app) continue;
-        cajon_tile(cajon_lista, x0 + (i % cols) * colw, (i / cols) * pitch, app);
+        int cx = x0 + (i % cols) * colw;
+        int y = (i / cols) * pitch;
+        if (i < total_addons) {
+            LinoMiniApp *app = lino_app(i);
+            if (!app) continue;
+            cajon_addon_tile(cajon_lista, cx, y, app);
+        } else {
+            LinoLanzador *app = lino_lanzador(i - total_addons);
+            if (!app) continue;
+            cajon_tile(cajon_lista, cx, y, app);
+        }
     }
 }
 
@@ -2355,7 +2464,11 @@ void lino_mostrar_cajon(void) {
     lv_obj_center(bi);
     texto_en(cajon, f_pag_tit, "Aplicaciones", U(140), U(22), TINTA);
     char cuenta[64];
-    snprintf(cuenta, sizeof cuenta, "%d lanzadores · Documentos", lino_lanzadores_total());
+    if (lino_apps_total() > 0)
+        snprintf(cuenta, sizeof cuenta, "%d add-ons · %d lanzadores",
+                 lino_apps_total(), lino_lanzadores_total());
+    else
+        snprintf(cuenta, sizeof cuenta, "%d lanzadores · Documentos", lino_lanzadores_total());
     lv_obj_t *lc = texto(cajon, f_texto, cuenta);
     lv_obj_set_style_text_color(lc, GRIS, 0);
     lv_obj_align(lc, LV_ALIGN_TOP_RIGHT, -U(48), U(40));
@@ -2696,6 +2809,7 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
     notis_leer();
     lino_datos_iniciar();
     lino_lanzadores_cargar();
+    lino_apps_cargar();
     lino_fondos_cargar();
     calendario_iniciar_estado();
     cargar_fuentes();

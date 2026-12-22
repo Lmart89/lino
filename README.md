@@ -42,10 +42,13 @@ ajustes rápidos.
     [`fondos_ejemplo/`](fondos_ejemplo/).
 - **Dos páginas de inicio:** Inicio y **Agenda**, a la que se llega deslizando a la izquierda.
   Al pie: indicador de páginas, ayuda contextual y **Organizar**.
-- **Mini-apps add-on (Fase 0):** contrato v1 y SDK inicial en `sdk/` para apps separadas con
-  su propio binario y repositorio, descubiertas en `/mnt/us/lino/apps/<id>/`. La detección
-  automática en Lino llega en las fases 1–2; la ruta de las tres primeras apps es Calculadora,
-  KindlePad (icono propio, notas y teclado) y Archivos (solo lectura).
+- **Mini-apps add-on (fases 0–2):** contrato `api = 1` y SDK inicial en `sdk/` para apps
+  separadas con su propio binario y repositorio. El escáner `lino_apps.py` valida
+  `/mnt/us/lino/apps/<id>/`, genera iconos A8 y lanzadores; Lino las lista primero en el
+  cajón y en **Ajustes → Aplicaciones**. Al tocar una, Lino sale con 42, el supervisor la
+  ejecuta manteniendo Amazon en pausa y al salir reescanea y vuelve a Lino. La ruta de las
+  tres primeras apps es Calculadora (piloto), KindlePad (icono propio, notas y teclado) y
+  Archivos (solo lectura).
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
   parte inferior abre el cajón de aplicaciones; tocar o deslizar hacia abajo desde la barra
   superior abre el panel de control.
@@ -196,7 +199,7 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.3**: 1.005.472 bytes, md5 `ec522e0f75049bf79f0012c977723521`.
+Build actual **Lino 0.3**: 1.011.088 bytes, md5 `6a74788295402cbe35710b2d39fabc79`.
 Supervisor `lino.sh`: md5 `95b87170418035f8e1224876f1f0af5d`; escáner de fondos
 `lino_fondos.py`: md5 `75364ba352715e2b3392e655e449d267`; escáner de lanzadores
 `lino_lanzadores.py`: md5 `a3974aa1e2d2992d7f5fd92646253bda`.
@@ -253,6 +256,20 @@ arnés comprobó además que tocar fuera cierra, que los botones internos no cie
 y que Mover/Reasignar/Quitar siguen funcionando. Capturas: `74_fase9_pw3_menu_dock_flotante.png`
 … `79_fase9_host_menu_dock_cerrado.png`.
 
+**Fases 1–2 de add-ons — verificadas el 22 de diciembre de 2026** (build de 1.011.088 bytes,
+md5 `6a74788295402cbe35710b2d39fabc79`; `lino.sh`
+`291281e18c772c17bfcfaf8d5716cfd2`; `lino_apps.py` `07ea2500fce148e612cbff6e18498c55`;
+`lino_apps_validar.py` `7f4a53b30e4f2b0b6ff942e27e56c96f`): 18 pruebas en `sdk/pruebas`. En el
+PW3 se instaló una plantilla temporal `hola` y el cajón la mostró antes de los nueve
+lanzadores; Ajustes → Aplicaciones mostró su ficha. Al tocarla, el log registró
+`app:hola`, `addon solicitado: hola` y salida 0, con «Hola desde hola (api 1)» en
+`logs/apps/hola.log`, y Lino volvió con PID nuevo. Con un ejecutable temporal que duerme 8 s
+se comprobó que durante el add-on Lino no corre y `awesome` sigue pausado (`T`), sin que
+Amazon repinte encima. Corregido en el PW3 el chequeo de permiso de ejecución (el FUSE de
+`/mnt/us` hacía que `os.access(X_OK)` diera falso con modo 0777). El add-on temporal se
+borró; el escáner pasó a `addons: 0 apps` y la caché quedó limpia. Capturas `80`…`84`.
+Queda pendiente la Fase 3 (SDK gráfico y Calculadora).
+
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la
 configuración (`config/inicio.tsv`). La prueba física completa de alta/baja de eventos sigue
@@ -260,14 +277,12 @@ recomendada antes de dar la Fase 2 por cerrada al 100 %.
 
 Pendiente / mejoras abiertas:
 
-- **Mini-apps add-on (vía separada):** la **Fase 0** dejó el contrato `api = 1` en
-  [`docs/MINI_APPS.md`](docs/MINI_APPS.md), el SDK inicial en [`sdk/`](sdk/README.md), un
-  validador de paquetes, una plantilla compilable y pruebas. Las mini-apps tendrán su propio
-  código, repositorio y binario ARM en `/mnt/us/lino/apps/<id>/`; no se enlazan dentro de
-  `lino.c`. Ruta inicial: **Calculadora** (piloto), **KindlePad** (primer app de producto,
-  con icono propio, notas y teclado) y **Archivos** (explorador de solo lectura de
-  `/mnt/us`). Faltan las fases 1–2: detección automática, registro y lanzamiento con vuelta a
-  Lino.
+- **Mini-apps add-on:** fases 0–2 hechas y probadas (contrato, escáner, registro, lanzamiento
+  y vuelta desde el cajón y Ajustes → Aplicaciones). Siguen pendientes la Fase 3 (biblioteca
+  gráfica del SDK y **Calculadora**), la Fase 4 (**KindlePad** y **Archivos**) y la Fase 5
+  (dock dinámico, acciones, widgets). Tampoco hay aún interruptor UI de habilitar/deshabilitar:
+  se usa un archivo `.disabled` en la carpeta del add-on. Las apps tendrán su propio código,
+  repositorio y binario ARM; no se enlazan dentro de `lino.c`.
 - **App interna:** Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c`;
   no es requisito para los add-ons y se decidirá más adelante si se migran.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el comportamiento de brillo 0 y 24 en el
@@ -286,6 +301,9 @@ Pendiente / mejoras abiertas:
 ├─ lino_datos.c / .h        eventos de calendario y configuración de inicio
 ├─ lino_lanzadores.c / .h   manifiesto y máscaras A8 de los launchers descubiertos
 ├─ lino_lanzadores.py       escáner de Documentos (.sh → nombre, icono PNG → A8)
+├─ lino_apps.c / .h          registro de add-ons: iconos y metadatos para cajón/Ajustes
+├─ lino_apps.py              escáner de /mnt/us/lino/apps → iconos A8 y lanzar_<id>.sh
+├─ lino_apps_validar.py      contrato de paquetes api 1 compartido con el SDK
 ├─ lino_fondos.c / .h       imágenes L8 de fondo y screensaver elegidas
 ├─ lino_fondos.py           recorta/aclara fondos del usuario y genera miniaturas .l8
 ├─ lino_teclado.c / .h      teclado general portado de BSH-LVGL (botonera, variantes, capas)

@@ -179,10 +179,10 @@ la tipografía Inter; no se copian barras de color ni animaciones continuas de l
 
 > **Actualización 22 dic 2026 — Fase 0 de add-ons.** Para las mini-apps nuevas se adopta el
 > contrato [`docs/MINI_APPS.md`](MINI_APPS.md) (`api = 1`): código y binarios ARM propios en
-> `/mnt/us/lino/apps/<id>/`, con manifiesto, icono PNG propio y SDK separado. Lino las
-> descubrirá automáticamente (fases 1–2) y las lanzará como proceso de primer plano con vuelta
-> a Lino. Las tres primeras apps son **Calculadora**, **KindlePad** (icono propio, notas y
-> teclado) y **Archivos** (explorador de solo lectura). El modelo de módulo C compilado que
+> `/mnt/us/lino/apps/<id>/`, con manifiesto, icono PNG propio y SDK separado. Las fases 0–2 ya
+> están implementadas (escáner, registro, cajón, Ajustes → Aplicaciones y lanzamiento con
+> vuelta a Lino). Las tres primeras apps son **Calculadora**, **KindlePad** (icono propio,
+> notas y teclado) y **Archivos** (explorador de solo lectura). El modelo de módulo C compilado que
 > sigue describe la base actual y queda como referencia; no es la vía de los add-ons nuevos.
 
 Una mini-app integrada es un módulo C registrado en una tabla estática. No es un proceso ni
@@ -537,6 +537,32 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
 - Primeras apps: **Calculadora**, **KindlePad** (con icono propio, notas y teclado) y
   **Archivos** (explorador de solo lectura de `/mnt/us`).
 
+
+### Fases 1–2 — add-ons detectados, lanzados y de vuelta (22 dic 2026)
+
+- `lino_apps.py` (con el contrato canónico `lino_apps_validar.py`) escanea `/mnt/us/lino/apps/`
+  en cada arranque y vuelta de app. Valida el paquete, omite inválidos/duplicados/`.disabled`,
+  convierte el icono a A8 160×240 y 56×56, y genera `cache/apps/manifest.tsv` y
+  `cache/apps/lanzar_<id>.sh` con `LINO_APP_ID/API/VERSION/DIR/DATA/CONFIG`, además de crear
+  `data/apps/<id>` y `config/apps/<id>`. Variables de prueba: `LINO_APPS_DIR`,
+  `LINO_APPS_CACHE`, `LINO_APPS_DATA`, `LINO_APPS_CONFIG`; Lino lee `LINO_APPS_MANIFEST`.
+- `lino_apps.c/.h` carga el registro. El cajón pone primero los add-ons (por ejemplo
+  «1 add-ons · 9 lanzadores») con su icono propio; Ajustes gana la fila **Aplicaciones**
+  (lista con icono, nombre, versión, resumen y «Toca para abrir»).
+- El toque en una tarjeta escribe `app:<id>` y sale con 42. `lino.sh` valida el id, ejecuta el
+  lanzador generado **sin reactivar** `awesome` (Amazon sigue en `T`; un add-on nativo dibuja
+  como Lino), guarda la salida en `logs/apps/<id>.log`, reescanea y relanza Lino. Los
+  lanzadores externos de Documentos siguen reactivando X11 como antes.
+- **Probado en el PW3** con la plantilla temporal `hola`: apareció en el cajón y en Ajustes,
+  `addon solicitado: hola`, salida 0, log «Hola desde hola (api 1)», y Lino volvió con PID
+  nuevo. Con un binario temporal que duerme 8 s, `lino` no corría y `awesome` seguía `T`. Se
+  corrigió el chequeo de ejecución (bits del modo POSIX, porque `os.access(X_OK)` falla en
+  FUSE `/mnt/us`). El add-on temporal se borró y la caché volvió a `addons: 0 apps`.
+- **Arnés:** 18 pruebas (13 de contrato + 5 del escáner), cajón con `Hola Lino` y lista en
+  Ajustes. Capturas `80`…`84`. Build final de 1.011.088 bytes, md5
+  `6a74788295402cbe35710b2d39fabc79`.
+- Pendiente: SDK gráfico (Fase 3), Calculadora, KindlePad, Archivos, activar/desactivar desde
+  UI (`.disabled` por archivos por ahora), acciones rápidas, dock dinámico y widgets.
 
 ### Menú contextual flotante del dock (aplicado el 22 dic 2026)
 

@@ -8,7 +8,8 @@
 DIR="/mnt/us/lino"
 BSH_DIR="/mnt/us/lvglprueba"
 mkdir -p "${DIR}/data" "${DIR}/config" "${DIR}/apps" "${DIR}/logs" \
-    "${DIR}/cache/lanzadores" "${DIR}/cache/fondos" "${DIR}/fondos/reposo"
+    "${DIR}/data/apps" "${DIR}/config/apps" "${DIR}/logs/apps" \
+    "${DIR}/cache/lanzadores" "${DIR}/cache/apps" "${DIR}/cache/fondos" "${DIR}/fondos/reposo"
 LOG="${DIR}/logs/lino.log"
 cd "${DIR}" || exit 1
 
@@ -50,6 +51,10 @@ escanear_lanzadores() {
         python3 "${DIR}/lino_fondos.py" >>"${LOG}" 2>&1 || \
             echo "escaneo de fondos fallido" >>"${LOG}"
     fi
+    if [ -f "${DIR}/lino_apps.py" ] && command -v python3 >/dev/null 2>&1; then
+        python3 "${DIR}/lino_apps.py" >>"${LOG}" 2>&1 || \
+            echo "escaneo de add-ons fallido" >>"${LOG}"
+    fi
 }
 
 listar_pids() {
@@ -84,9 +89,12 @@ reactivar_para_app() {
 # aparecieron durante el lanzamiento. Solo después se reanuda la pausa de Lino.
 ejecutar_lanzador() {
     ruta_lanzador="$1"
-    log_apps="${DIR}/logs/lanzadores.log"
+    log_apps="${2:-${DIR}/logs/lanzadores.log}"
+    reanimar_amazon="${3:-1}"
     pids_antes="/tmp/lino_pids_antes.$$"
-    reactivar_para_app
+    # Add-ons nativos: la interfaz de Amazon sigue pausada; la app dibuja en
+    # el framebuffer como Lino. Apps externas (GTK/X11) sí la necesitan activa.
+    if [ "${reanimar_amazon}" = "1" ]; then reactivar_para_app; fi
     listar_pids >"${pids_antes}"
     ( cd "${DIR}" && "$ruta_lanzador" >>"${log_apps}" 2>&1 ) &
     pid_lanzador=$!
@@ -159,17 +167,31 @@ while :; do
     IFS= read -r app </tmp/lino_lanzar 2>/dev/null || true
     echo "app solicitada: ${app}" >>"${LOG}"
     ruta=""
+    es_addon=0
+    addon_id=""
     case "${app}" in
         launcher:*) ruta="${app#launcher:}" ;;
+        app:*)
+            addon_id="${app#app:}"
+            case "${addon_id}" in
+                ""|*[!a-z0-9-]*) addon_id="" ;;
+                *) ruta="${DIR}/cache/apps/lanzar_${addon_id}.sh"; es_addon=1 ;;
+            esac
+            ;;
         *)
             ;;
     esac
     case "${ruta}" in
-        /mnt/us/lino/cache/lanzadores/lanzar_*.sh) ;;
+        /mnt/us/lino/cache/lanzadores/lanzar_*.sh|/mnt/us/lino/cache/apps/lanzar_*.sh) ;;
         *) ruta="" ;;
     esac
     if [ -n "${ruta}" ] && [ -f "${ruta}" ]; then
-        ejecutar_lanzador "${ruta}"
+        if [ "${es_addon}" = "1" ]; then
+            echo "addon solicitado: ${addon_id}" >>"${LOG}"
+            ejecutar_lanzador "${ruta}" "${DIR}/logs/apps/${addon_id}.log" 0
+        else
+            ejecutar_lanzador "${ruta}"
+        fi
     elif [ "${app}" = "bshlvgl" ]; then
         # Accesos heredados del dock/widget: ruta directa ya probada.
         ( cd "${BSH_DIR}" && ./bshlvgl >>"${BSH_DIR}/bshlvgl.log" 2>&1 )

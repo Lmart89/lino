@@ -153,6 +153,11 @@ def main():
         escaner_fondos = f.read().replace(b"\r\n", b"\n")
     with open(os.path.join(DEST, "lino_fondos.py"), "wb") as f:
         f.write(escaner_fondos)
+    for nombre_py in ("lino_apps.py", "lino_apps_validar.py"):
+        with open(os.path.join(AQUI, nombre_py), "rb") as f:
+            codigo = f.read().replace(b"\r\n", b"\n")
+        with open(os.path.join(DEST, nombre_py), "wb") as f:
+            f.write(codigo)
 
     with open(os.path.join(AQUI, "iconos", "lino_lanzador.png"), "rb") as f:
         icono = "# Icon: data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
@@ -162,7 +167,8 @@ def main():
 
     exe = os.path.join(DEST, "lino")
     propios = [os.path.join(AQUI, n) for n in ("main.c", "kindle_pantalla.c", "lino.c", "lino_datos.c",
-                                                "lino_lanzadores.c", "lino_fondos.c", "lino_teclado.c")]
+                                                "lino_lanzadores.c", "lino_apps.c", "lino_fondos.c",
+                                                "lino_teclado.c")]
     cmd = [ZIG, "cc", *CFLAGS, "-DMINUTOS_INACTIVO=1440", "-static", "-s", "-o", exe,
            *propios, os.path.join(OBJ, "lino_iconos.c"), lib, "-lm"]
     print("enlazando lino...")

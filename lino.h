@@ -16,6 +16,8 @@ int lino_panel_abierto(void);
 void lino_abrir_ajustes(void);
 void lino_abrir_acerca(void);
 void lino_abrir_fondos(const char *tipo);
+/* Lista de add-ons detectados en /mnt/us/lino/apps (Ajustes → Aplicaciones). */
+void lino_abrir_apps(void);
 /* Abre Calendario y su diálogo de Nuevo evento (también para pruebas). */
 void lino_calendario_nuevo_evento(void);
 

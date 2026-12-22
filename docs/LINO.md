@@ -249,16 +249,16 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 2. compila los `.c` de `LVGL/src` en `obj/` y crea `obj/liblvgl.a` en paralelo;
 3. ejecuta `lino_iconos.py` para convertir los SVG de la interfaz en `obj/lino_iconos.c/.h`;
 4. enlaza `main.c`, `kindle_pantalla.c`, `lino.c`, `lino_datos.c`, `lino_lanzadores.c`,
-   `lino_fondos.c`, `lino_teclado.c` y los iconos con `-static -s` para
+   `lino_apps.c`, `lino_fondos.c`, `lino_teclado.c` y los iconos con `-static -s` para
    `arm-linux-musleabihf`, `cortex_a9` (PW3/PW4/K4);
-5. copia las fuentes Inter, `lino.sh`, `lino_lanzadores.py`, `lino_fondos.py` y genera
-   `salida/documents/Lino.sh`.
+5. copia las fuentes Inter, `lino.sh`, `lino_lanzadores.py`, `lino_fondos.py`, `lino_apps.py`
+   y `lino_apps_validar.py`, y genera `salida/documents/Lino.sh`.
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(1.005.472 bytes, aproximadamente 982 KB, con la configuración actual), `salida/lino/lino.sh`,
-`salida/lino/lino_lanzadores.py`, `salida/lino/lino_fondos.py`, `salida/lino/Inter-*.ttf` y
-`salida/documents/Lino.sh`.
+(1.011.088 bytes, aproximadamente 987 KB, con la configuración actual), `salida/lino/lino.sh`,
+`salida/lino/lino_lanzadores.py`, `salida/lino/lino_fondos.py`, `salida/lino/lino_apps.py`,
+`salida/lino/lino_apps_validar.py`, `salida/lino/Inter-*.ttf` y `salida/documents/Lino.sh`.
 El escáner necesita Python 3 con Pillow en el Kindle (el PW3 lo tiene en `/usr/bin/python3`).
 
 `obj/` y `salida/` están ignorados por git. Cambiar la configuración de LVGL borra `obj/`
@@ -416,15 +416,37 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   el Inicio con el fondo amanecer. Capturas `74_fase9_pw3_menu_dock_flotante.png` …
   `79_fase9_host_menu_dock_cerrado.png`.
 
+- **Add-ons: fases 1–2 (22 dic 2026):** build de **1.011.088 bytes**, md5
+  `6a74788295402cbe35710b2d39fabc79`; `lino.sh`
+  `291281e18c772c17bfcfaf8d5716cfd2`; `lino_apps.py`
+  `07ea2500fce148e612cbff6e18498c55`; `lino_apps_validar.py`
+  `7f4a53b30e4f2b0b6ff942e27e56c96f`. `lino_apps.py` escanea `/mnt/us/lino/apps/*` con las
+  reglas de `lino_apps_validar.py`, convierte iconos PNG a A8 (160×240 y mini 56×56), genera
+  `cache/apps/manifest.tsv` y un `lanzar_<id>.sh` con entorno `LINO_APP_*`; `lino_apps.c/.h`
+  los carga. El cajón muestra primero los add-ons (contador `1 add-ons · 9 lanzadores`) y
+  Ajustes → Aplicaciones añade la lista con icono, nombre, versión, resumen y «Toca para
+  abrir». Al tocar, el dibujo escribe `app:<id>` y sale 42; `lino.sh` valida el id contra la
+  caché, ejecuta el lanzador sin reactivar Amazon (sigue `T`) y registra la salida en
+  `logs/apps/<id>.log`; después reescanea y relanza Lino. **Arnés:** 18 pruebas
+  (contrato+escáner), cajón y Ajustes → Aplicaciones con `hola`. **PW3:** `hola` apareció en
+  cajón y Ajustes; al tocarla se registraron `addon solicitado: hola`, salida 0 y «Hola desde
+  hola (api 1)» en su log; volvió Lino con PID nuevo. Con un binario temporal que duerme 8 s
+  se comprobó Lino ausente y `awesome` en `T`, sin repintado de Amazon. El validador ahora
+  mira los bits de ejecución POSIX porque `os.access(X_OK)` daba falso en el FUSE de
+  `/mnt/us`. El add-on temporal se borró y la caché quedó con `addons: 0 apps`. Capturas
+  `80_fase10_pw3_cajon_addon.png` … `84_fase10_host_ajustes_apps.png`. Pendientes: SDK
+  gráfico, apps reales, toggle UI de `.disabled`, dock/acciones/widgets.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
 `51_fase5_pw3_gambatte_abierto.png` … `53_fase5_pw3_folio_vuelve_lino.png`, las capturas del
 arnés `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png` y las del PW3
-`60_fase6_pw3_inicio_limpio.png` … `65_fase6_pw3_inicio_geometria.png`, y
-`66_fase7_pw3_teclado_evento.png` … `70_fase7_host_teclado_escrito.png` y las del dock de apps
+`60_fase6_pw3_inicio_limpio.png` … `65_fase6_pw3_inicio_geometria.png`,
+`66_fase7_pw3_teclado_evento.png` … `70_fase7_host_teclado_escrito.png`, las del dock de apps
 `71_fase8_pw3_dock_iconos_apps.png` … `73_fase8_host_reasignar_iconos_apps.png`, las del menú
-flotante `74_fase9_pw3_menu_dock_flotante.png` … `79_fase9_host_menu_dock_cerrado.png`; capturas del arnés de
+flotante `74_fase9_pw3_menu_dock_flotante.png` … `79_fase9_host_menu_dock_cerrado.png` y las de
+add-ons `80_fase10_pw3_cajon_addon.png` … `84_fase10_host_ajustes_apps.png`; capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.
@@ -449,13 +471,13 @@ prototipo; no forman parte del binario.
   y KindleForge. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia el
   Kindle) no se listan como aplicaciones. El dock mantiene su catálogo de accesos y
   «Documentos del Kindle» como salida a la biblioteca de Amazon.
-- **Mini-apps add-on — Fase 0 hecha, fases 1–2 pendientes:** contrato `api = 1` en
-  [`MINI_APPS.md`](MINI_APPS.md), SDK en `sdk/` (cabecera, validador, plantilla ARM y pruebas),
-  sin cambios en `lino.c` ni en el binario actual. Las apps tendrán código y binario propios en
-  `/mnt/us/lino/apps/<id>/`; faltan el escáner/registro, el lanzamiento `app:<id>` y la
-  integración en cajón. Calendario, Ajustes y Acerca de Lino siguen compilados dentro de
-  `lino.c` y no se migran en esta ruta. Primeras apps: **Calculadora**, **KindlePad** (icono
-  propio, notas, teclado) y **Archivos** (explorador de solo lectura de `/mnt/us`).
+- **Mini-apps add-on — fases 0–2 hechas:** contrato `api = 1` en [`MINI_APPS.md`](MINI_APPS.md),
+  SDK inicial en `sdk/`, escáner/validador/registro, lanzamiento `app:<id>` con retorno desde
+  el cajón y Ajustes → Aplicaciones. Falta la Fase 3 en adelante: SDK gráfico, **Calculadora**,
+  **KindlePad** (icono propio, notas, teclado), **Archivos** (explorador de solo lectura de
+  `/mnt/us`), dock dinámico, acciones y widgets de add-ons. El habilitar/deshabilitar se hace
+  por ahora con `.disabled`; no hay toggle en la UI. Calendario, Ajustes y Acerca de Lino
+  siguen compilados dentro de `lino.c` y no se migran en esta ruta.
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.

@@ -10,13 +10,15 @@ El documento normativo es [`docs/MINI_APPS.md`](../docs/MINI_APPS.md), contrato 
 | Ruta | Qué es |
 | --- | --- |
 | `include/lino_app.h` | Versión de API, variables de entorno y códigos de salida |
-| `validar_paquete.py` | Validador de un paquete: manifiesto, `exec` e icono PNG |
+| `validar_paquete.py` | Validador de un paquete: manifiesto, `exec` e icono PNG (fachada de `lino_apps_validar.py`) |
 | `plantilla/` | Paquete de ejemplo `hola`: manifiesto, icono propio, fuente C y `construir.py` |
 | `pruebas/test_contrato.py` | Pruebas positivas y negativas del contrato |
 
-Los add-ons **no se enlazan dentro de Lino** ni modifican `lino.c`. Cada uno será un binario
-ARM estático con su propio repositorio; Lino lo descubrirá en `/mnt/us/lino/apps/<id>/`
-cuando estén implementadas las fases 1–2.
+Los add-ons **no se enlazan dentro de Lino** ni modifican `lino.c`. Cada uno es un binario
+ARM estático con su propio repositorio; el escáner `lino_apps.py` ya los descubre en
+`/mnt/us/lino/apps/<id>/`, Lino los lista en el cajón y en Ajustes → Aplicaciones, y el
+supervisor los lanza con `app:<id>`. El SDK gráfico (dibujo, tinta, tema, controles y
+teclado) todavía no está incluido: llega en la Fase 3.
 
 ## Validar un paquete
 
@@ -51,10 +53,10 @@ python -m unittest discover -s sdk/pruebas -v
 
 ## Próximos pasos
 
-1. Fase 1: escáner y registro (`lino_apps.py`, `lino_apps.c/.h`).
-2. Fase 2: `app:<id>` en el supervisor, cajón de apps y vuelta a Lino.
+1. ~~Fase 1: escáner y registro (`lino_apps.py`, `lino_apps.c/.h`).~~ Hecha.
+2. ~~Fase 2: `app:<id>` en el supervisor, cajón de apps y vuelta a Lino.~~ Hecha.
 3. Fase 3: biblioteca de interfaz y **Calculadora** como primera app.
 4. Fase 4: **KindlePad** (icono propio, notas y teclado) y **Archivos** en solo lectura.
 
-No copies todavía un paquete en `/mnt/us/lino/apps/` esperando verlo en Lino: la detección
-automática corresponde a la Fase 1.
+Para probar un paquete en el PW3, copia su carpeta en `/mnt/us/lino/apps/` y reinicia Lino;
+en el siguiente escaneo aparece en el cajón. Un `.disabled` dentro de la carpeta lo oculta.
