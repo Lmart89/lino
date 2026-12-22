@@ -2671,4 +2671,3 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
     construir_inicio();
     lv_timer_create(reloj_tick, 20000, NULL);
 }
-
