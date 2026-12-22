@@ -22,9 +22,13 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
   binario `bshlvgl` no existe, el widget sigue visible y al pulsarlo se avisa; no se sale de
   Lino.
 - **Página 0 — Inicio:** reloj, widget de Bible Study Hub, **zona central vacía** y un **dock
-  inferior** con hasta cinco iconos en miniatura. Por defecto hay cuatro: Bible Study Hub,
-  Folio Text Editor, Documentos del Kindle y Calendario. Los azulejos miden 104×104 px y las
-  etiquetas se ajustan en dos líneas. Ya no hay rejilla de ocho accesos en el centro.
+  inferior** con hasta cinco iconos. Por defecto hay cuatro: Bible Study Hub, Folio Text
+  Editor, Documentos del Kindle y Calendario. Los azulejos miden **124×124 px** (un 20 % más)
+  y el glifo se escala al 120 %; las etiquetas van en `f_app` (24 px) y admiten dos líneas.
+  La fila se reparte a lo ancho del pie (hueco máximo 150 px; con menos accesos se recentra).
+  El indicador de dos puntos se dibuja **encima de los iconos**. En Inicio están ocultos el
+  texto «Organizar», la versión de Lino y la ayuda «Desliza arriba…»; el pie queda limpio
+  (solo la píldora del sistema).
 - **Editar accesos directos:** mantener pulsado (unos 400 ms) un icono del dock abre una hoja
   inferior con:
   - una **acción dinámica** propia de la app (por ejemplo «Continuar lectura» en Bible Study
@@ -38,8 +42,9 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
   archivo no existe se cargan los cuatro accesos iniciales; si existe vacío, el dock queda vacío.
 - **Página 1 — Agenda:** widget de Calendario redimensionable (2×2, 4×2 o 4×4) con eventos
   reales. Se llega deslizando de derecha a izquierda sobre una zona libre de la página; a la
-  inversa se vuelve a Inicio. El pie tiene indicador de dos puntos, ayuda contextual y
-  **Organizar**, que abre la hoja de tamaño del widget.
+  inversa se vuelve a Inicio. Conserva al pie la ayuda contextual, **Organizar** (abre la hoja
+  de tamaño del widget), la versión y el indicador de dos puntos (en Agenda vuelve a su
+  posición inferior, porque no hay dock).
 - **Gestos:** además del cambio de página, **deslizar hacia arriba desde la zona inferior**
   (incluido el pie de la página) abre el cajón de aplicaciones; tocar o deslizar hacia abajo
   desde la barra superior abre el panel de control.
@@ -93,6 +98,34 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
   estado de `awesome`; cuando la app cierra o Amazon reanuda la UI, el bucle vuelve a pausar
   Amazon y relanza Lino. Los accesos heredados `bshlvgl`/`folio` del dock y del widget usan su
   ruta directa histórica. `Documentos del Kindle` sigue saliendo con código 0 a la biblioteca.
+
+### Fondos personalizados y screensaver
+
+- **Carpetas del usuario:**
+  - `/mnt/us/lino/fondos/`: fondos de pantalla para **las dos páginas de Inicio**. Cualquier
+    PNG, JPG/JPEG, WEBP, BMP, GIF o TIFF.
+  - `/mnt/us/lino/fondos/reposo/`: imágenes de la pantalla de suspensión (screensaver).
+  `lino.sh` crea ambas carpetas y ejecuta `lino_fondos.py` con Pillow al arrancar Lino y tras
+  volver de una app. Se pueden añadir imágenes con el Kindle por USB; para verlas hay que
+  relanzar Lino. En `fondos_ejemplo/` hay un set de ejemplo (amanecer, geometría, lago, noche).
+- **Preparación:** las imágenes se recortan con `ImageOps.fit` a 1072×1448 y se convierten a L8.
+  Las de Inicio pasan por autocontraste y se mezclan con blanco al 62 % para que el reloj, los
+  textos y los iconos sigan siendo legibles. Las de reposo conservan el contraste completo.
+  Se generan miniaturas L8 de 240×324; todo queda en `/mnt/us/lino/cache/fondos/` con
+  `manifest.tsv`.
+- **Elegir en la interfaz:** Ajustes tiene dos filas nuevas: **Fondo de pantalla** (aplica a
+  Inicio y Agenda) e **Imagen de reposo**. Cada una abre un selector paginable con miniaturas,
+  opción **Sin imagen** y la ruta donde copiar archivos si aún no hay ninguno. La primera
+  tarjeta se pulsa completa (miniatura y nombre). Al elegir se aplica al momento (el fondo de
+  Inicio se cambia bajo `raiz`, por detrás de las dos páginas y de la barra) y se guarda en
+  `/mnt/us/lino/config/fondos.tsv` con las claves `inicio` y `reposo`. Selección vacía = fondo
+  blanco original; si un archivo elegido desaparece, la interfaz vuelve al blanco.
+- **Reposo:** `lino_dormir(1)` lee la imagen de reposo elegida y la pinta a pantalla completa;
+  encima va una tarjeta blanca de 880×560 con «Lino», reloj, fecha e indicación de volver.
+  Sin imagen conserva la pantalla blanca de reposo anterior. `lino_dormir(0)` quita la capa.
+- **Pruebas de host:** se eligió `prueba_amanecer` desde Ajustes, se vio el fondo en Inicio y
+  Agenda, se eligió `prueba_noche` como reposo y se capturó `lino_dormir(1)` con la imagen y
+  la tarjeta blanca. Las capturas están en `docs/capturas/` (`54_…` a `59_…`).
 
 ### Calendario (Fase 2)
 
@@ -164,6 +197,12 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
   `LINO_INICIO` y `LINO_CALENDARIO` hacen lo mismo para la variante y los eventos.
   La caché de launchers se puede redirigir con `LINO_DOCUMENTS` y `LINO_LANZADORES_DIR` al
   ejecutar el escáner, y con `LINO_LANZADORES` en Lino para el manifiesto.
+- **Fondos:** imagenes del usuario en `/mnt/us/lino/fondos/` y `/mnt/us/lino/fondos/reposo/`.
+  `lino_fondos.py` deja `.l8`, miniaturas y `manifest.tsv` en `/mnt/us/lino/cache/fondos/`;
+  `lino_fondos.c/.h` carga el manifiesto y las imágenes (L8) bajo demanda. La selección se
+  guarda en `/mnt/us/lino/config/fondos.tsv` vía `lino_datos.c/.h`. En pruebas de escritorio
+  se pueden redirigir `LINO_FONDOS_DIR`, `LINO_FONDOS_CACHE`, `LINO_FONDOS_MANIFEST` y
+  `LINO_FONDOS_CONF`.
 - **Agenda:** `lino_datos.c/.h` (eventos y configuración de la variante).
 
 ## Compilación
@@ -174,14 +213,17 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
    Tiny TTF, fuente Inter, stdlib de musl y refrescos a 50 ms;
 2. compila los `.c` de `LVGL/src` en `obj/` y crea `obj/liblvgl.a` en paralelo;
 3. ejecuta `lino_iconos.py` para convertir los SVG de la interfaz en `obj/lino_iconos.c/.h`;
-4. enlaza `main.c`, `kindle_pantalla.c`, `lino.c`, `lino_datos.c`, `lino_lanzadores.c` y los
-   iconos con `-static -s` para `arm-linux-musleabihf`, `cortex_a9` (PW3/PW4/K4);
-5. copia las fuentes Inter, `lino.sh`, `lino_lanzadores.py` y genera `salida/documents/Lino.sh`.
+4. enlaza `main.c`, `kindle_pantalla.c`, `lino.c`, `lino_datos.c`, `lino_lanzadores.c`,
+   `lino_fondos.c` y los iconos con `-static -s` para `arm-linux-musleabihf`, `cortex_a9`
+   (PW3/PW4/K4);
+5. copia las fuentes Inter, `lino.sh`, `lino_lanzadores.py`, `lino_fondos.py` y genera
+   `salida/documents/Lino.sh`.
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(983.120 bytes, aproximadamente 960 KB, con la configuración actual), `salida/lino/lino.sh`,
-`salida/lino/lino_lanzadores.py`, `salida/lino/Inter-*.ttf` y `salida/documents/Lino.sh`.
+(994.496 bytes, aproximadamente 971 KB, con la configuración actual), `salida/lino/lino.sh`,
+`salida/lino/lino_lanzadores.py`, `salida/lino/lino_fondos.py`, `salida/lino/Inter-*.ttf` y
+`salida/documents/Lino.sh`.
 El escáner necesita Python 3 con Pillow en el Kindle (el PW3 lo tiene en `/usr/bin/python3`).
 
 `obj/` y `salida/` están ignorados por git. Cambiar la configuración de LVGL borra `obj/`
@@ -189,9 +231,10 @@ automáticamente para recompilarla.
 
 ## Instalación y arranque
 
-1. Crear `/mnt/us/lino/{data,config,apps,logs,cache/lanzadores}` y copiar `lino`, `lino.sh`,
-   `lino_lanzadores.py` e `Inter-*.ttf` a `/mnt/us/lino/`. Lino vive en su propia carpeta,
-   separada de `/mnt/us/lvglprueba/` (donde siguen BSH-LVGL y las demás pruebas nativas).
+1. Crear `/mnt/us/lino/{data,config,apps,logs,cache/lanzadores,cache/fondos,fondos/reposo}` y
+   copiar `lino`, `lino.sh`, `lino_lanzadores.py`, `lino_fondos.py` e `Inter-*.ttf` a
+   `/mnt/us/lino/`. Lino vive en su propia carpeta, separada de `/mnt/us/lvglprueba/` (donde
+   siguen BSH-LVGL y las demás pruebas nativas).
 2. Copiar `Lino.sh` a `/mnt/us/documents/`. Es un scriptlet de Kindle: metadatos `# Name:
    Lino Inicio`, icono PNG de 1024×1536 incrustado en `# Icon:` y `# DontUseFBInk`.
 3. En el Kindle: Inicio → «Desde tu biblioteca» → **Lino**. La tarjeta lleva una cuadrícula de
@@ -287,11 +330,24 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   Editor** (`lanzar_04.sh`) y **Bible Study Hub** (`lanzar_00.sh`) con este flujo: abren y
   vuelven a Lino. Queda pendiente el resto de launchers.
 
+- **Fondos personalizados e Inicio limpio — arnés de escritorio (22 dic 2026):** build de
+  994.496 bytes, md5 `913aed91321041e929a2b0aec31fc51c`; `lino.sh`
+  `95b87170418035f8e1224876f1f0af5d`; `lino_fondos.py`
+  `75364ba352715e2b3392e655e449d267`. Con imágenes de prueba en `fondos/` y
+  `fondos/reposo/`, se comprobó el Inicio sin textos de pie, con dock de 124 px y los dos
+  puntos encima; los 9 lanzadores y los 4 fondos se cargaron. En Ajustes se eligió
+  `prueba_amanecer` (quedó como `prueba_amanecer.png` en la fila Fondo de pantalla) y se vio
+  en Inicio y Agenda; se eligió `prueba_noche` como Imagen de reposo y `lino_dormir(1)` pintó
+  la imagen nocturna detrás de la tarjeta blanca con reloj/fecha. Falta desplegar y probar en
+  el PW3: la subida se cortó al dormirse el aparato y solo llegó a copiarse `lino.nuevo`; el
+  Lino anterior sigue activo.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
-`48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png` y
-`51_fase5_pw3_gambatte_abierto.png` … `53_fase5_pw3_folio_vuelve_lino.png`; capturas del arnés
-de Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
+`48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
+`51_fase5_pw3_gambatte_abierto.png` … `53_fase5_pw3_folio_vuelve_lino.png` y las capturas del
+arnés de esta revisión `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png`;
+capturas del arnés de Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.
 
@@ -302,6 +358,10 @@ prototipo; no forman parte del binario.
 - **Reposo/despertar, Reposo y Wi-Fi real sin validar en aparato.** Están implementados, pero
   no se probaron para no dejar el Kindle sin conexión o dormido durante las pruebas.
 - **Solo PW3 probado con táctil.** PW4/K4 y la cruceta no se han validado; K4 no tiene táctil.
+- **Fondos personalizados / nueva disposición del dock:** este build (994.496 bytes) solo se
+  ha validado en el arnés de escritorio. La subida al PW3 quedó incompleta al dormirse el
+  aparato; falta confirmar en tinta la legibilidad de fondos reales, la selección desde
+  Ajustes y el screensaver durante un reposo verdadero.
 - **Integración de apps parcial:** el cajón lista los lanzadores de Documentos mediante un
   manifiesto de comando extraído y lanzadores propios generados; solo `KindleForge.sh` (un
   instalador con lógica compleja) conserva su script como perfil de compatibilidad. Probados

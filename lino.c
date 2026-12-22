@@ -16,6 +16,7 @@
 #include "kindle_pantalla.h"
 #include "lino_datos.h"
 #include "lino_lanzadores.h"
+#include "lino_fondos.h"
 
 #define TINTA       lv_color_hex(0x111111)
 #define BLANCO      lv_color_white()
@@ -35,6 +36,7 @@ static int W, H;
 static void (*cb_salir)(lv_event_t *);
 static int codigo_salida;
 static int es_demo;
+static void fondo_actualizar_raiz(void);
 
 /* ------------------------------------------------------------------ */
 /* Letras                                                              */
@@ -727,6 +729,7 @@ static void lino_abrir_panel_interno(void) {
 
 static void pagina_cerrar_cb(lv_event_t *e) {
     (void)e;
+    if (pagina_tipo == 3) { lino_abrir_ajustes(); return; }
     if (pagina) { lv_obj_delete(pagina); pagina = NULL; }
     pagina_tipo = 0;
     aj_wifi_val = aj_brillo_val = NULL;
@@ -790,6 +793,105 @@ static lv_obj_t *pagina_fila(lv_obj_t *p, int y, const lv_image_dsc_t *ic, const
     return NULL;
 }
 
+/* ------------------------------------------------------------------ */
+/* Selector de fondos personalizados (Inicio/Agenda y reposo)          */
+/* ------------------------------------------------------------------ */
+
+static char fondo_selector_tipo[12];
+
+static void fondo_elegir_cb(lv_event_t *e) {
+    LinoFondo *f = lv_event_get_user_data(e);
+    if (f) lino_fondo_elegir(f->tipo, f->archivo);
+    else lino_fondo_elegir(fondo_selector_tipo, "");
+    if (strcmp(fondo_selector_tipo, "inicio") == 0) fondo_actualizar_raiz();
+    lino_abrir_ajustes();
+}
+
+void lino_abrir_fondos(const char *tipo) {
+    lino_cerrar_cajon();
+    int es_reposo = (tipo && strcmp(tipo, "reposo") == 0);
+    snprintf(fondo_selector_tipo, sizeof fondo_selector_tipo, "%s", es_reposo ? "reposo" : "inicio");
+    pagina_crear(es_reposo ? "Imagen de reposo" : "Fondo de pantalla", 3);
+    lv_obj_t *pg = pagina;
+    const char *sel = lino_fondo_elegido(fondo_selector_tipo);
+    int sin_imagen = (!sel || !*sel);
+
+    /* Primera opción: quitar el fondo. */
+    lv_obj_t *ning = caja_clic(pg);
+    lv_obj_set_pos(ning, U(48), U(116));
+    lv_obj_set_size(ning, U(976), U(72));
+    lv_obj_set_style_bg_opa(ning, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ning, sin_imagen ? TINTA : NUBE, 0);
+    lv_obj_set_style_bg_color(ning, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(ning, U(24), 0);
+    pulsable(ning, fondo_elegir_cb, NULL);
+    lv_obj_t *ln = texto(ning, f_app, es_reposo ? "Sin imagen de reposo" : "Sin imagen de fondo");
+    lv_obj_set_style_text_color(ln, sin_imagen ? BLANCO : TINTA, 0);
+    lv_obj_set_pos(ln, U(28), U(20));
+
+    lv_obj_t *lista = caja(pg);
+    lv_obj_set_pos(lista, 0, U(212));
+    lv_obj_set_size(lista, W, H - U(212));
+    lv_obj_add_flag(lista, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(lista, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(lista, LV_SCROLLBAR_MODE_OFF);
+
+    int colw = (W - U(96)) / 3;
+    int n = 0;
+    for (int i = 0; i < lino_fondos_total(); i++) {
+        LinoFondo *f = lino_fondo(i);
+        if (!f || strcmp(f->tipo, fondo_selector_tipo) != 0) continue;
+        int col = n % 3;
+        int row = n / 3;
+        int cx = U(48) + colw / 2 + col * colw;
+        int y = row * U(392);
+        int elegido = (sel && strcmp(sel, f->archivo) == 0);
+        /* Toda la tarjeta (marco + nombre) es pulsable. */
+        lv_obj_t *hit = caja_clic(lista);
+        lv_obj_set_pos(hit, cx - U(150), y);
+        lv_obj_set_size(hit, U(300), U(372));
+        pulsable(hit, fondo_elegir_cb, f);
+        lv_obj_t *c = caja(hit);
+        lv_obj_set_pos(c, U(30), 0);
+        lv_obj_set_size(c, U(240), U(324));
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(c, BLANCO, 0);
+        lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_radius(c, U(14), 0);
+        lv_obj_set_style_border_width(c, elegido ? U(5) : U(1), 0);
+        lv_obj_set_style_border_color(c, elegido ? TINTA : LINEA, 0);
+        lv_obj_set_style_clip_corner(c, true, 0);
+        const lv_image_dsc_t *d = lino_fondo_miniatura(f);
+        if (d) {
+            lv_obj_t *im = lv_image_create(c);
+            lv_image_set_src(im, d);
+            lv_image_set_pivot(im, f->mini_ancho / 2, f->mini_alto / 2);
+            lv_image_set_scale(im, (uint32_t)(256 * U(240) / f->mini_ancho));
+            lv_obj_center(im);
+        }
+        lv_obj_t *l = texto(hit, f_texto, f->nombre);
+        lv_obj_set_width(l, U(300));
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(l, lv_font_get_line_height(f_texto));
+        lv_obj_set_pos(l, 0, U(334));
+        n++;
+    }
+    if (n == 0) {
+        char aviso[320];
+        snprintf(aviso, sizeof aviso,
+                 "No hay imágenes todavía.\nAñade PNG o JPG en %s y reinicia Lino.",
+                 es_reposo ? "/mnt/us/lino/fondos/reposo/" : "/mnt/us/lino/fondos/");
+        lv_obj_t *l = texto_en(lista, f_texto, aviso, U(56), U(16), GRIS);
+        lv_obj_set_width(l, U(960));
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    }
+    kp_limpiar();
+}
+
+static void al_ajuste_fondo(lv_event_t *e) { (void)e; lino_abrir_fondos("inicio"); }
+static void al_ajuste_reposo(lv_event_t *e) { (void)e; lino_abrir_fondos("reposo"); }
+
 void lino_abrir_ajustes(void) {
     lino_cerrar_cajon();
     if (panel) { lv_obj_delete(panel); panel = NULL; panel_hora = panel_fecha = NULL; }
@@ -802,6 +904,19 @@ void lino_abrir_ajustes(void) {
     char bl[48];
     brillo_etiqueta(bl, sizeof bl, est_brillo);
     aj_brillo_val = pagina_fila(pagina, y, &li_sun, "Brillo", bl, al_ajuste_brillo);
+    y += U(128);
+    char vf[64];
+    const char *sf = lino_fondo_elegido("inicio");
+    if (!sf || !*sf) snprintf(vf, sizeof vf, "Ninguno");
+    else if (!lino_fondo_buscar("inicio", sf)) snprintf(vf, sizeof vf, "No disponible");
+    else snprintf(vf, sizeof vf, "%.26s", sf);
+    pagina_fila(pagina, y, &li_fondo, "Fondo de pantalla", vf, al_ajuste_fondo);
+    y += U(128);
+    sf = lino_fondo_elegido("reposo");
+    if (!sf || !*sf) snprintf(vf, sizeof vf, "Ninguno");
+    else if (!lino_fondo_buscar("reposo", sf)) snprintf(vf, sizeof vf, "No disponible");
+    else snprintf(vf, sizeof vf, "%.26s", sf);
+    pagina_fila(pagina, y, &li_moon, "Imagen de reposo", vf, al_ajuste_reposo);
     y += U(128);
     pagina_fila(pagina, y, &li_info, "Acerca de Lino", "Lino " LINO_VERSION, al_ajuste_acerca);
     y += U(128);
@@ -1673,6 +1788,25 @@ static lv_obj_t *hojas, *paginas[2], *puntos[2], *lbl_ayuda_pagina, *cajon;
 static lv_obj_t *cajon_lista;
 static int pagina_actual;
 static Gesto gesto_pagina = {0, 0, 0, 0};
+static lv_obj_t *fondo_img, *btn_organizar, *lbl_version_lino;
+
+static void fondo_actualizar_raiz(void) {
+    if (fondo_img) {
+        lv_obj_delete(fondo_img);
+        fondo_img = NULL;
+    }
+    if (!raiz) return;
+    LinoFondo *f = lino_fondo_buscar("inicio", lino_fondo_elegido("inicio"));
+    const lv_image_dsc_t *d = f ? lino_fondo_imagen(f) : NULL;
+    if (!d) return;
+    fondo_img = lv_image_create(raiz);
+    lv_image_set_src(fondo_img, d);
+    lv_image_set_pivot(fondo_img, 0, 0);
+    lv_image_set_scale_x(fondo_img, (uint32_t)((int64_t)W * 256 / f->ancho));
+    lv_image_set_scale_y(fondo_img, (uint32_t)((int64_t)H * 256 / f->alto));
+    lv_obj_set_pos(fondo_img, 0, 0);
+    lv_obj_move_to_index(fondo_img, 0);
+}
 
 static void lanzar_externa(const char *id) {
     FILE *f = fopen(RUTA_LANZAR, "w");
@@ -1802,10 +1936,17 @@ static void dock_redibujar(void) {
     }
     if (n == 0) return;
 
-    int tile = U(104), gap = U(24);
+    /* Iconos un 20 % más grandes (124 px, glifo 56→≈67 px) y repartidos a
+       lo ancho del pie; con menos accesos la fila vuelve a centrarse. */
+    int tile = U(124), gap = U(150);
+    if (n > 1) {
+        int avail = W - U(64);
+        int auto_gap = (avail - n * tile) / (n - 1);
+        if (auto_gap < gap) gap = auto_gap;
+    }
     int total = n * tile + (n - 1) * gap;
     int start = (W - total) / 2;
-    int y = U(40);
+    int y = U(200);
     for (int i = 0; i < n; i++) {
         int cx = start + i * (tile + gap) + tile / 2;
         lv_obj_t *c = caja_clic(dock_cont);
@@ -1814,23 +1955,24 @@ static void dock_redibujar(void) {
         lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(c, NUBE, 0);
         lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
-        lv_obj_set_style_radius(c, U(28), 0);
+        lv_obj_set_style_radius(c, U(34), 0);
         lv_obj_add_event_cb(c, dock_click_cb, LV_EVENT_CLICKED, (void *)(intptr_t)ids[i]);
         lv_obj_add_event_cb(c, dock_largo_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)ids[i]);
         lv_obj_t *im = imagen(c, ent[i]->icono, TINTA);
+        lv_image_set_scale(im, 307);
         lv_obj_center(im);
-        lv_obj_t *l = texto(dock_cont, f_micro, ent[i]->nombre);
-        lv_obj_set_width(l, U(140));
+        lv_obj_t *l = texto(dock_cont, f_app, ent[i]->nombre);
+        lv_obj_set_width(l, U(190));
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
         lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_set_pos(l, cx - U(70), y + U(112));
+        lv_obj_set_pos(l, cx - U(95), y + tile + U(10));
     }
 }
 
 static void dock_crear(lv_obj_t *p) {
     dock_cont = caja(p);
     lv_obj_set_pos(dock_cont, 0, U(1000));
-    lv_obj_set_size(dock_cont, W, U(260));
+    lv_obj_set_size(dock_cont, W, U(420));
     dock_redibujar();
 }
 
@@ -2192,12 +2334,31 @@ int lino_cajon_abierto(void) { return cajon != NULL; }
 static void pintar_paginas(void) {
     if (paginas[0]) lv_obj_set_pos(paginas[0], -pagina_actual * W, 0);
     if (paginas[1]) lv_obj_set_pos(paginas[1], (1 - pagina_actual) * W, 0);
-    for (int i = 0; i < 2; i++)
-        if (puntos[i]) lv_obj_set_style_bg_color(puntos[i], i == pagina_actual ? TINTA : GRIS_2, 0);
-    if (lbl_ayuda_pagina)
-        lv_label_set_text(lbl_ayuda_pagina, pagina_actual == 0 ?
-                          "Desliza arriba para tus apps · mantén pulsado un acceso para editar" :
-                          "Desliza a la derecha para volver a Inicio");
+    int inicio = pagina_actual == 0;
+    int py = inicio ? U(1160) : U(1324);
+    for (int i = 0; i < 2; i++) {
+        if (!puntos[i]) continue;
+        lv_obj_set_pos(puntos[i], W / 2 + (i == 0 ? -U(18) : U(10)), py);
+        lv_obj_set_style_bg_color(puntos[i], i == pagina_actual ? TINTA : GRIS_2, 0);
+    }
+    /* Inicio queda limpio de textos en el pie; Organizar/ayuda/versión
+       siguen disponibles en Agenda para redimensionar su widget. */
+    if (lbl_ayuda_pagina) {
+        if (inicio) {
+            lv_obj_add_flag(lbl_ayuda_pagina, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_remove_flag(lbl_ayuda_pagina, LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(lbl_ayuda_pagina, "Desliza a la derecha para volver a Inicio");
+        }
+    }
+    if (btn_organizar) {
+        if (inicio) lv_obj_add_flag(btn_organizar, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(btn_organizar, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (lbl_version_lino) {
+        if (inicio) lv_obj_add_flag(lbl_version_lino, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(lbl_version_lino, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 void lino_ir_pagina(int n) {
@@ -2250,6 +2411,7 @@ static void construir_inicio(void) {
     btn_badge = NULL;
     hojas = NULL; paginas[0] = paginas[1] = NULL;
     puntos[0] = puntos[1] = NULL; lbl_ayuda_pagina = NULL; cajon = NULL;
+    fondo_img = NULL; btn_organizar = NULL; lbl_version_lino = NULL;
     cajon_lista = NULL;
     cal_widget = NULL;
     dock_cont = NULL;
@@ -2263,6 +2425,8 @@ static void construir_inicio(void) {
     lv_obj_set_size(raiz, W, H);
     lv_obj_set_style_bg_opa(raiz, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(raiz, BLANCO, 0);
+    /* Fondo personalizado: debajo de las dos páginas y de la barra. */
+    fondo_actualizar_raiz();
 
     hojas = caja(raiz);
     lv_obj_set_pos(hojas, 0, 0);
@@ -2278,7 +2442,8 @@ static void construir_inicio(void) {
     construir_pagina_inicio(paginas[0]);
     construir_pagina_agenda(paginas[1]);
 
-    /* Pie de las páginas: ayuda, puntos, Organizar, versión y píldora. */
+    /* Pie de Agenda: ayuda, Organizar y versión. En Inicio estos textos se
+       ocultan; los puntos se colocan encima de los iconos. */
     lbl_ayuda_pagina = texto(raiz, f_texto, "");
     lv_obj_set_width(lbl_ayuda_pagina, U(900));
     lv_obj_set_style_text_align(lbl_ayuda_pagina, LV_TEXT_ALIGN_CENTER, 0);
@@ -2288,20 +2453,20 @@ static void construir_inicio(void) {
     for (int i = 0; i < 2; i++) {
         puntos[i] = caja(raiz);
         lv_obj_set_size(puntos[i], U(16), U(16));
-        lv_obj_set_pos(puntos[i], W / 2 + (i == 0 ? -U(18) : U(10)), U(1324));
+        lv_obj_set_pos(puntos[i], W / 2 + (i == 0 ? -U(18) : U(10)), U(1160));
         lv_obj_set_style_bg_opa(puntos[i], LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(puntos[i], GRIS_2, 0);
         lv_obj_set_style_radius(puntos[i], LV_RADIUS_CIRCLE, 0);
     }
-    lv_obj_t *org = texto(raiz, f_app, "Organizar");
-    lv_obj_set_style_text_color(org, GRIS, 0);
-    lv_obj_align(org, LV_ALIGN_TOP_RIGHT, -U(48), U(1316));
-    lv_obj_set_ext_click_area(org, U(24));
-    pulsable(org, al_organizar_cb, NULL);
+    btn_organizar = texto(raiz, f_app, "Organizar");
+    lv_obj_set_style_text_color(btn_organizar, GRIS, 0);
+    lv_obj_align(btn_organizar, LV_ALIGN_TOP_RIGHT, -U(48), U(1316));
+    lv_obj_set_ext_click_area(btn_organizar, U(24));
+    pulsable(btn_organizar, al_organizar_cb, NULL);
 
-    lv_obj_t *pie = texto(raiz, f_micro, "Lino " LINO_VERSION);
-    lv_obj_set_style_text_color(pie, GRIS_2, 0);
-    lv_obj_align(pie, LV_ALIGN_BOTTOM_LEFT, U(52), -U(36));
+    lbl_version_lino = texto(raiz, f_micro, "Lino " LINO_VERSION);
+    lv_obj_set_style_text_color(lbl_version_lino, GRIS_2, 0);
+    lv_obj_align(lbl_version_lino, LV_ALIGN_BOTTOM_LEFT, U(52), -U(36));
 
     lv_obj_t *pil = caja(raiz);
     lv_obj_set_size(pil, U(360), U(8));
@@ -2406,16 +2571,48 @@ void lino_dormir(int si) {
         char hb[16], fb[80];
         hora_hm(hb, sizeof hb);
         fecha_es(fb, sizeof fb);
-        lv_obj_t *t = texto(reposo_capa, f_grande, "Lino");
-        lv_obj_align(t, LV_ALIGN_TOP_MID, 0, U(330));
-        lv_obj_t *h = texto(reposo_capa, f_reloj, hb);
-        lv_obj_align(h, LV_ALIGN_TOP_MID, 0, U(470));
-        lv_obj_t *f = texto(reposo_capa, f_cuerpo, fb);
-        lv_obj_set_style_text_color(f, GRIS, 0);
-        lv_obj_align(f, LV_ALIGN_TOP_MID, 0, U(700));
-        lv_obj_t *m = texto(reposo_capa, f_texto, "Pulsa el botón de encendido para volver");
-        lv_obj_set_style_text_color(m, GRIS_2, 0);
-        lv_obj_align(m, LV_ALIGN_BOTTOM_MID, 0, -U(120));
+
+        LinoFondo *rf = lino_fondo_buscar("reposo", lino_fondo_elegido("reposo"));
+        const lv_image_dsc_t *rd = rf ? lino_fondo_imagen(rf) : NULL;
+        if (rd) {
+            lv_obj_t *im = lv_image_create(reposo_capa);
+            lv_image_set_src(im, rd);
+            lv_image_set_pivot(im, 0, 0);
+            lv_image_set_scale_x(im, (uint32_t)((int64_t)W * 256 / rf->ancho));
+            lv_image_set_scale_y(im, (uint32_t)((int64_t)H * 256 / rf->alto));
+            lv_obj_set_pos(im, 0, 0);
+
+            /* Panel blanco legible sobre la imagen de screensaver. */
+            lv_obj_t *pan = caja(reposo_capa);
+            lv_obj_set_size(pan, U(880), U(560));
+            lv_obj_align(pan, LV_ALIGN_CENTER, 0, -U(10));
+            lv_obj_set_style_bg_opa(pan, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(pan, BLANCO, 0);
+            lv_obj_set_style_radius(pan, U(44), 0);
+            lv_obj_set_style_border_width(pan, U(2), 0);
+            lv_obj_set_style_border_color(pan, LINEA, 0);
+            lv_obj_t *t = texto(pan, f_grande, "Lino");
+            lv_obj_align(t, LV_ALIGN_TOP_MID, 0, U(26));
+            lv_obj_t *h = texto(pan, f_reloj, hb);
+            lv_obj_align(h, LV_ALIGN_TOP_MID, 0, U(110));
+            lv_obj_t *f = texto(pan, f_cuerpo, fb);
+            lv_obj_set_style_text_color(f, GRIS, 0);
+            lv_obj_align(f, LV_ALIGN_TOP_MID, 0, U(272));
+            lv_obj_t *m = texto(pan, f_texto, "Pulsa el botón de encendido para volver");
+            lv_obj_set_style_text_color(m, GRIS_2, 0);
+            lv_obj_align(m, LV_ALIGN_BOTTOM_MID, 0, -U(28));
+        } else {
+            lv_obj_t *t = texto(reposo_capa, f_grande, "Lino");
+            lv_obj_align(t, LV_ALIGN_TOP_MID, 0, U(330));
+            lv_obj_t *h = texto(reposo_capa, f_reloj, hb);
+            lv_obj_align(h, LV_ALIGN_TOP_MID, 0, U(470));
+            lv_obj_t *f = texto(reposo_capa, f_cuerpo, fb);
+            lv_obj_set_style_text_color(f, GRIS, 0);
+            lv_obj_align(f, LV_ALIGN_TOP_MID, 0, U(700));
+            lv_obj_t *m = texto(reposo_capa, f_texto, "Pulsa el botón de encendido para volver");
+            lv_obj_set_style_text_color(m, GRIS_2, 0);
+            lv_obj_align(m, LV_ALIGN_BOTTOM_MID, 0, -U(120));
+        }
         kp_limpiar();
     } else if (reposo_capa) {
         lv_obj_delete(reposo_capa);
@@ -2450,6 +2647,7 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
     notis_leer();
     lino_datos_iniciar();
     lino_lanzadores_cargar();
+    lino_fondos_cargar();
     calendario_iniciar_estado();
     cargar_fuentes();
     lv_obj_t *scr = lv_screen_active();

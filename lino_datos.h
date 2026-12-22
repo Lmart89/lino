@@ -34,3 +34,8 @@ const char *lino_acceso_id(int i);
 void lino_acceso_quitar(int i);
 void lino_acceso_mover(int i, int delta);
 void lino_acceso_reasignar(int i, const char *id);
+
+/* Fondos elegidos por el usuario: tipo es "inicio" (las dos páginas de Inicio)
+   o "reposo" (pantalla de suspensión). archivo vacío = sin imagen. */
+const char *lino_fondo_elegido(const char *tipo);
+void lino_fondo_elegir(const char *tipo, const char *archivo);

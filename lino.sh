@@ -7,7 +7,8 @@
 
 DIR="/mnt/us/lino"
 BSH_DIR="/mnt/us/lvglprueba"
-mkdir -p "${DIR}/data" "${DIR}/config" "${DIR}/apps" "${DIR}/logs" "${DIR}/cache/lanzadores"
+mkdir -p "${DIR}/data" "${DIR}/config" "${DIR}/apps" "${DIR}/logs" \
+    "${DIR}/cache/lanzadores" "${DIR}/cache/fondos" "${DIR}/fondos/reposo"
 LOG="${DIR}/logs/lino.log"
 cd "${DIR}" || exit 1
 
@@ -44,6 +45,10 @@ escanear_lanzadores() {
     if [ -f "${DIR}/lino_lanzadores.py" ] && command -v python3 >/dev/null 2>&1; then
         python3 "${DIR}/lino_lanzadores.py" >>"${LOG}" 2>&1 || \
             echo "escaneo de lanzadores fallido" >>"${LOG}"
+    fi
+    if [ -f "${DIR}/lino_fondos.py" ] && command -v python3 >/dev/null 2>&1; then
+        python3 "${DIR}/lino_fondos.py" >>"${LOG}" 2>&1 || \
+            echo "escaneo de fondos fallido" >>"${LOG}"
     fi
 }
 

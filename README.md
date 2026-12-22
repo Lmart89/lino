@@ -20,6 +20,24 @@ ajustes rápidos.
   dinámica de la app, **Quitar**, **Mover**, **Reasignar** y **Cancelar**. Al quitar uno, los
   restantes se recentran horizontalmente. La lista se guarda en
   `/mnt/us/lino/config/accesos.tsv` (sin archivo se usan los cuatro accesos iniciales).
+- **Dock ampliado y pie limpio:** los iconos del dock miden ahora 124 px (un 20 % más que
+  104 px) y su glifo se escala un 20 %; la fila se reparte a lo ancho del pie. Los dos puntos
+  del indicador de página se colocan **encima de los iconos** en Inicio. En Inicio ya no hay
+  texto «Organizar», versión de Lino ni ayuda «Desliza arriba…». Agenda conserva su ayuda,
+  Organizar y versión para redimensionar el widget de Calendario.
+- **Fondos personalizados:** se puede elegir una imagen de fondo que se aplica a **las dos
+  páginas de Inicio** y otra para la pantalla de suspensión. El usuario deja sus propias
+  imágenes (PNG, JPG, WEBP, BMP, GIF, TIFF) en `/mnt/us/lino/fondos/` para Inicio y en
+  `/mnt/us/lino/fondos/reposo/` para el screensaver. En **Ajustes → Fondo de pantalla** y
+  **Ajustes → Imagen de reposo** aparecen miniaturas y la opción «Sin imagen». La elección se
+  guarda en `/mnt/us/lino/config/fondos.tsv`.
+  - Las imágenes de Inicio se recortan a 1072×1448, pasan a escala de grises y se aclaran
+    automáticamente para no tapar el reloj, los textos ni los iconos.
+  - Las de reposo se muestran a contraste completo detrás de una tarjeta blanca con reloj,
+    fecha y la indicación de encendido. Sin imagen seleccionada se mantiene la pantalla blanca.
+  - El escaneo lo hace `lino_fondos.py` con Pillow al arrancar Lino (y tras volver de una app);
+    las .l8 y las miniaturas quedan en `/mnt/us/lino/cache/fondos/`. Hay un set de ejemplo en
+    [`fondos_ejemplo/`](fondos_ejemplo/).
 - **Dos páginas de inicio:** Inicio y **Agenda**, a la que se llega deslizando a la izquierda.
   Al pie: indicador de páginas, ayuda contextual y **Organizar**.
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
@@ -94,6 +112,7 @@ El resultado queda en `salida/`. El runtime completo se instala en su propia car
 | `salida/lino/lino` | Binario ARMv7 estático para PW3/PW4/K4 (probado en PW3) |
 | `salida/lino/lino.sh` | Supervisor de sesión: pausa Amazon, lanza Lino, ejecuta y vigila los launchers de Documentos y restaura al salir |
 | `salida/lino/lino_lanzadores.py` | Escáner Python/Pillow de lanzadores e iconos → `cache/lanzadores/manifest.tsv` |
+| `salida/lino/lino_fondos.py` | Escáner de fondos y screensaver del usuario → `cache/fondos/manifest.tsv` |
 | `salida/lino/Inter-*.ttf` | Fuentes Inter que Lino carga al arrancar |
 | `salida/documents/Lino.sh` | Lanzador de biblioteca **Lino Inicio** con el icono de Lino incrustado |
 
@@ -107,7 +126,7 @@ Con el Kindle por SSH/SCP (por ejemplo en `192.168.1.3:2222`):
 ```sh
 ssh root@KINDLE 'mkdir -p /mnt/us/lino/data /mnt/us/lino/config /mnt/us/lino/apps /mnt/us/lino/logs'
 scp salida/lino/lino salida/lino/lino.sh salida/lino/lino_lanzadores.py \
-    salida/lino/Inter-*.ttf root@KINDLE:/mnt/us/lino/
+    salida/lino/lino_fondos.py salida/lino/Inter-*.ttf root@KINDLE:/mnt/us/lino/
 scp salida/documents/Lino.sh root@KINDLE:/mnt/us/documents/
 ```
 
@@ -117,8 +136,10 @@ biblioteca abierta, refresca el inicio (o reinicia la interfaz) para ver el icon
 
 Para lanzarlo a mano: `cd /mnt/us/lino && ./lino.sh`. Los datos de Lino viven en
 `/mnt/us/lino/data/` (notificaciones y calendario), la configuración en
-`/mnt/us/lino/config/` (`inicio.tsv` y `accesos.tsv`), la caché de launchers e iconos en
-`/mnt/us/lino/cache/lanzadores/` y los futuros mini-apps/recursos en `/mnt/us/lino/apps/`.
+`/mnt/us/lino/config/` (`inicio.tsv`, `accesos.tsv` y `fondos.tsv`), las imágenes del usuario
+en `/mnt/us/lino/fondos/` y `/mnt/us/lino/fondos/reposo/`, la caché de launchers en
+`/mnt/us/lino/cache/lanzadores/`, la de fondos en `/mnt/us/lino/cache/fondos/` y los futuros
+mini-apps/recursos en `/mnt/us/lino/apps/`.
 
 El **widget y acceso Bible Study Hub** necesita que BSH-LVGL esté instalado en
 `/mnt/us/lvglprueba/bshlvgl`; sin él, Lino funciona igual y avisa de que la app no está
@@ -161,36 +182,27 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.3**: 983.120 bytes, md5 `f32486836317907fefd9b601e9c72620`.
-Supervisor `lino.sh`: md5 `96a2063c73fba789937c0d7eec122516`; escáner
+Build actual **Lino 0.3**: 994.496 bytes, md5 `913aed91321041e929a2b0aec31fc51c`.
+Supervisor `lino.sh`: md5 `95b87170418035f8e1224876f1f0af5d`; escáner de fondos
+`lino_fondos.py`: md5 `75364ba352715e2b3392e655e449d267`; escáner de lanzadores
 `lino_lanzadores.py`: md5 `a3974aa1e2d2992d7f5fd92646253bda`.
 
-Verificado en el **PW3** el 22 de diciembre de 2026:
+**Verificado en el arnés de escritorio** el 22 de diciembre de 2026 con este build:
 
-- Inicio con reloj, widget de Bible Study Hub, zona central vacía y dock de cuatro accesos.
-- Panel abierto con el gesto desde la barra superior; brillo `12/24` → `+` → `13` → `−` → `12`
-  con `flIntensity` (pasos de 1 y rango 0–24).
-- Gesto de abajo hacia arriba abre el cajón. El escáner detectó **9 launchers** y el cajón los
-  mostró en **5 columnas** con sus iconos PNG reales a 160×240; `LVGL Consola` (sin `# Icon:`)
-  usa el icono genérico.
-- **Lanzadores propios generados:** el manifiesto guarda para cada app su comando extraído
-  (`lanzar_00.sh` … `lanzar_08.sh`). Ocho van en perfil `directo`; `KindleForge` queda en
-  `compatibilidad` con su `.sh`.
-- **GambatteK2 abre y vuelve a Lino.** Antes fallaba porque su `.sh` llama al binario armel con
-  Gtk sin `DISPLAY` y sin la UI de Amazon activa. Ahora el lanzador propio ejecuta directamente
-  `gambatte-k2-armel`; `lino.sh` reactiva awesome/pillow/`DISPLAY=:0.0` antes de abrir la app.
-  Se vio la ventana de Gambatte (Open Game/Options/Fullscreen/Quit original), se pulsó **Quit**
-  y Lino volvió con el cajón y el táctil funcionando.
-- **Folio Text Editor** y **Bible Study Hub** también se abrieron desde el cajón usando sus
-  lanzadores propios generados (`lanzar_04.sh`, `lanzar_00.sh`) y volvieron a Lino al cerrarlos.
-- El cajón no muestra Calendario, Ajustes ni Acerca de como apps: la lista corresponde a los
-  lanzadores de Documentos. Ajustes sigue en el engranaje del panel; Acerca de, dentro de
-  Ajustes; Calendario, en Agenda y en el acceso del dock.
-- Se mantienen el menú contextual de accesos (Quitar/Mover/Reasignar/Cancelar y acción
-  dinámica), el recentrado y la persistencia en `/mnt/us/lino/config/accesos.tsv`.
-- Queda pendiente probar individualmente el resto de lanzadores (BSH Text Editor, BibleStudyHub
-  táctil, Consola, LVGL Consola, KOReader ASAP y KindleForge). El supervisor espera al proceso
-  del lanzador y, si éste se desprende de su app, vigila los procesos nuevos hasta que cierran.
+- Inicio limpio: sin «Organizar», versión ni ayuda al pie; dock de iconos 124 px (glifo al
+  120 %) repartido a lo ancho y los dos puntos encima. Agenda conserva su pie.
+- Ajustes muestra **Fondo de pantalla** e **Imagen de reposo**. Se eligió una imagen desde
+  las miniaturas, se aplicó en Inicio y Agenda, y se quitó con «Sin imagen».
+- `lino_dormir(1)` mostró el screensaver elegido a pantalla completa con la tarjeta blanca de
+  reloj/fecha; sin imagen mantiene la pantalla blanca anterior.
+- Se repitieron las pruebas de lanzadores, dock y brillo del arnés: 9 lanzadores y 4 fondos
+  cargados.
+
+**Pendiente en el PW3:** la subida del binario y de `lino_fondos.py` quedó a medias porque el
+Kindle se durmió (solo llegó a copiarse `lino.nuevo`; el Lino antiguo sigue activo). El
+despliegue y la prueba física de esta revisión (fondo en las dos páginas, opciones de Ajustes
+  y reposo) quedan para cuando se despierte el aparato. Las pruebas del build anterior
+  (lanzadores propios/GambatteK2, 983.120 bytes) están en `docs/LINO.md`.
 
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la
@@ -222,6 +234,9 @@ Pendiente / mejoras abiertas:
 ├─ lino_datos.c / .h        eventos de calendario y configuración de inicio
 ├─ lino_lanzadores.c / .h   manifiesto y máscaras A8 de los launchers descubiertos
 ├─ lino_lanzadores.py       escáner de Documentos (.sh → nombre, icono PNG → A8)
+├─ lino_fondos.c / .h       imágenes L8 de fondo y screensaver elegidas
+├─ lino_fondos.py           recorta/aclara fondos del usuario y genera miniaturas .l8
+├─ fondos_ejemplo/          set de fondos y screensavers de ejemplo
 ├─ main.c                   bucle runtime: pantalla, táctil, botones y powerd
 ├─ kindle_pantalla.c / .h   framebuffer/EPDC y refrescos de tinta
 ├─ lino_iconos.py           SVG → C A8 (se ejecuta al compilar)

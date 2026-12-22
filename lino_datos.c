@@ -15,9 +15,12 @@ static int n_eventos;
 static int variante;
 static char accesos[LINO_MAX_ACCESOS][LINO_TAM_ACCESO_ID];
 static int n_accesos;
+static char fondo_inicio[160], fondo_reposo[160];
 
 static void leer_accesos(void);
 static void guardar_accesos(void);
+static void leer_fondos_config(void);
+static void guardar_fondos_config(void);
 
 const char *lino_calendario_ruta(void) {
     const char *e = getenv("LINO_CALENDARIO");
@@ -32,6 +35,11 @@ static const char *ruta_config(void) {
 static const char *ruta_accesos(void) {
     const char *e = getenv("LINO_ACCESOS");
     return e ? e : "/mnt/us/lino/config/accesos.tsv";
+}
+
+static const char *ruta_fondos_config(void) {
+    const char *e = getenv("LINO_FONDOS_CONF");
+    return e ? e : "/mnt/us/lino/config/fondos.tsv";
 }
 
 static void asegurar_carpetas(void) {
@@ -166,6 +174,7 @@ void lino_datos_iniciar(void) {
     leer_config();
     lino_eventos_leer();
     leer_accesos();
+    leer_fondos_config();
 }
 
 int lino_calendario_variante(void) { return variante; }
@@ -267,4 +276,48 @@ void lino_acceso_reasignar(int i, const char *id) {
     }
     snprintf(accesos[i], LINO_TAM_ACCESO_ID, "%s", nuevo);
     guardar_accesos();
+}
+
+static void leer_fondos_config(void) {
+    fondo_inicio[0] = fondo_reposo[0] = 0;
+    FILE *f = fopen(ruta_fondos_config(), "r");
+    if (!f) return;
+    char linea[300];
+    while (fgets(linea, sizeof linea, f)) {
+        linea[strcspn(linea, "\r\n")] = 0;
+        if (!linea[0] || linea[0] == '#') continue;
+        char *tab = strchr(linea, '\t');
+        if (!tab) continue;
+        *tab = 0;
+        if (strcmp(linea, "inicio") == 0) snprintf(fondo_inicio, sizeof fondo_inicio, "%s", tab + 1);
+        else if (strcmp(linea, "reposo") == 0) snprintf(fondo_reposo, sizeof fondo_reposo, "%s", tab + 1);
+    }
+    fclose(f);
+}
+
+static void guardar_fondos_config(void) {
+    asegurar_carpetas();
+    const char *ruta = ruta_fondos_config();
+    char tmp[512];
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", ruta) >= (int)sizeof tmp) return;
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    fprintf(f, "# Lino fondos - archivo elegido para inicio y reposo\n");
+    fprintf(f, "inicio\t%s\n", fondo_inicio);
+    fprintf(f, "reposo\t%s\n", fondo_reposo);
+    fclose(f);
+    if (rename(tmp, ruta) != 0) { remove(ruta); rename(tmp, ruta); }
+}
+
+const char *lino_fondo_elegido(const char *tipo) {
+    return (tipo && strcmp(tipo, "reposo") == 0) ? fondo_reposo : fondo_inicio;
+}
+
+void lino_fondo_elegir(const char *tipo, const char *archivo) {
+    if (!archivo) archivo = "";
+    if (tipo && strcmp(tipo, "reposo") == 0)
+        snprintf(fondo_reposo, sizeof fondo_reposo, "%s", archivo);
+    else
+        snprintf(fondo_inicio, sizeof fondo_inicio, "%s", archivo);
+    guardar_fondos_config();
 }

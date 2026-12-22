@@ -15,6 +15,7 @@ void lino_cerrar_panel(void);
 int lino_panel_abierto(void);
 void lino_abrir_ajustes(void);
 void lino_abrir_acerca(void);
+void lino_abrir_fondos(const char *tipo);
 
 /* Inicio tipo tableta: dos páginas y cajón de aplicaciones. */
 void lino_ir_pagina(int n);

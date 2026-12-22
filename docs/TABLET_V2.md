@@ -52,12 +52,14 @@ ya en el PW3, es una pantalla tipo tableta con:
 - **widget de Bible Study Hub** (tarjeta negra Continuar) siempre visible; si la app no está
   instalada, el widget sigue y avisa al pulsarlo;
 - una **zona central vacía**, sin rejilla de accesos ni tarjetas;
-- un **dock inferior con hasta cinco accesos directos** en iconos miniatura. Por defecto son
+- un **dock inferior con hasta cinco accesos directos** en iconos ampliados. Por defecto son
   cuatro: **Bible Study Hub**, **Folio Text Editor**, **Documentos del Kindle** y
-  **Calendario**. Los iconos miden 104 × 104 px, las etiquetas se ajustan a dos líneas y el
-  conjunto se centra horizontalmente según cuántos haya (1 a 5);
-- al pie, los dos puntos de página, la ayuda contextual y **Organizar** (en Inicio avisa de
-  que el organizador de widgets está en Agenda).
+  **Calendario**. Los azulejos miden **124 × 124 px** y el glifo se escala al 120 %; las
+  etiquetas van a 24 px, admiten dos líneas y la fila se reparte a lo ancho del pie (hueco
+  máximo 150 px; con menos de cinco accesos se recentra);
+- **encima de los iconos**, centrados, los dos puntos del indicador de página;
+- **sin textos al pie en Inicio**: ya no aparecen «Organizar», la versión `Lino 0.3` ni la
+  ayuda «Desliza arriba…». Agenda mantiene ayuda, Organizar y versión para su widget.
 
 **Edición de accesos.** Mantener pulsado un icono del dock (≈400 ms) abre una hoja inferior con
 una acción dinámica propia de la app y las opciones **Quitar**, **Mover**, **Reasignar** y
@@ -463,6 +465,28 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
 [`50_fase4_pw3_folio_vuelve_lino.png`](capturas/50_fase4_pw3_folio_vuelve_lino.png),
 [`51_fase5_pw3_gambatte_abierto.png`](capturas/51_fase5_pw3_gambatte_abierto.png),
 [`52_fase5_pw3_gambatte_vuelve_lino.png`](capturas/52_fase5_pw3_gambatte_vuelve_lino.png).
+
+### Fondos personalizados, screensaver y pie limpio (aplicado el 22 dic 2026)
+
+- **Fondos de las dos páginas.** El usuario deja imágenes en `/mnt/us/lino/fondos/` (Inicio y
+  Agenda) y en `/mnt/us/lino/fondos/reposo/` (screensaver). `lino_fondos.py` las recorta a
+  1072×1448, las pasa a L8 gris y genera miniaturas de 240×324; las de Inicio se aclaran
+  (mezcla 62 % con blanco) para que reloj/textos/iconos sigan legibles. Se eligen en
+  **Ajustes → Fondo de pantalla** y **Ajustes → Imagen de reposo**, con selector de
+  miniaturas y opción **Sin imagen**. La selección se guarda en
+  `/mnt/us/lino/config/fondos.tsv`.
+- **Reposo.** `lino_dormir(1)` pinta la imagen de reposo elegida a pantalla completa detrás
+  de una tarjeta blanca de 880×560 con «Lino», reloj, fecha e indicación de encendido. Si no
+  hay imagen seleccionada se mantiene la pantalla blanca original.
+- **Inicio limpio.** En la página 0 se ocultan los textos del pie (Organizar, versión y
+  ayuda). Los dos puntos se colocan a `y=1160`, justo encima del dock; Agenda conserva el pie
+  con Organizar (necesario para el widget de Calendario), ayuda y versión.
+- **Dock un 20 % mayor.** Azulejo 124×124, glifo a escala 120 % (307/256), etiquetas 24 px,
+  separación adaptativa hasta 150 px y reparto a todo el ancho; con 4 accesos por defecto los
+  centros quedan en x≈125, 399, 673, 947. Los iconos siguen siendo los de `iconos/lino|ui`.
+- **Capturas del arnés:** `54_fase6_host_inicio_limpio.png`, `55_fase6_host_ajustes_fondos.png`,
+  `56_fase6_host_selector_fondo.png`, `57_fase6_host_inicio_con_fondo.png`,
+  `58_fase6_host_agenda_con_fondo.png`, `59_fase6_host_reposo_con_fondo.png`.
 
 ### Fase 3 — Notas
 
