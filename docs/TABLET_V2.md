@@ -95,17 +95,20 @@ El tamaño no es libre píxel a píxel: es una variante válida del widget. Eso 
 textos cortados y combinaciones imposibles; si una app quiere otro tamaño, declara otra
 variante. El cambio se guarda en `/mnt/us/lino/config/inicio.tsv`.
 
-### 2.3 Cajón de aplicaciones
+### 2.3 Cajón de aplicaciones: lanzadores reales de Documentos
 
-Capa a pantalla completa bajo la barra de estado, con una rejilla de grupos y los chips
-**Todas / Lino / Accesos**. Registro actual: **Calendario, Ajustes, Acerca de Lino** (grupo
-LINO) y **Bible Study Hub, Folio Text Editor, Documentos del Kindle** (grupo ACCESOS). Se abre
-con el gesto de **abajo hacia arriba** desde la zona inferior de Inicio; ya no hay un icono
-**Apps** en la página. Se cierra con la flecha atrás.
+La lista de apps ya **no es un registro fijo**: es la de los lanzadores `.sh` de
+`/mnt/us/documents` que tienen `# Name:` y `# DontUseFBInk`. Se excluye el propio `Lino.sh`;
+utilidades que no son apps (como `toggle-ads.sh`, sin `DontUseFBInk`, que además reinicia el
+Kindle) no se listan. En el PW3 del 22 dic 2026 hay nueve entradas, incluidas las dos que se
+llaman «Bible Study Hub» (`BSH-LVGL.sh` y `BibleStudyHub.sh`).
 
-La rejilla se genera del registro de apps. Añadir una app será registrarla en su ruta y, si es
-externa, añadir su entrada al supervisor; el buscador y el manifiesto dinámico llegan con la
-modularización completa.
+El cajón se abre con el gesto de abajo hacia arriba y se cierra con la flecha atrás. La rejilla
+usa **como máximo 5 iconos por fila**, sin chips de grupo. Cada icono es el PNG `# Icon:` del
+propio launcher (convertido a máscara A8 de 160×240 y mostrado en su marco), no un glifo
+elegido a mano; si el launcher no trae icono se usa uno genérico. El escaneo lo hace
+`lino_lanzadores.py` con Python/Pillow en cada arranque de Lino y deja `manifest.tsv` y las
+miniaturas en `cache/lanzadores/`.
 
 ### 2.4 Marco de app y navegación
 
@@ -415,6 +418,34 @@ Capturas reales: [`38_fase3_pw3_inicio_dock.png`](capturas/38_fase3_pw3_inicio_d
 [`43_fase3_pw3_dock_quitado.png`](capturas/43_fase3_pw3_dock_quitado.png),
 [`44_fase3_pw3_cajon_gesto.png`](capturas/44_fase3_pw3_cajon_gesto.png),
 [`45_fase3_pw3_folio.png`](capturas/45_fase3_pw3_folio.png).
+
+### Lanzadores de Documentos y retorno a Lino (aplicado el 22 dic 2026)
+
+Requisitos de esta revisión y cómo quedan en el código:
+
+1. **Listar desde Documentos.** `lino_lanzadores.py` recorre `/mnt/us/documents/*.sh`, lee
+   `# Name:`, `# DontUseFBInk` e `# Icon:` y genera el manifiesto; `lino_lanzadores.c` lo
+   carga al arrancar. No hay lista de apps fija en el cajón. Se excluye `Lino.sh`.
+2. **Icono del launcher.** El PNG base64 incrustado en cada `.sh` se decodifica con Pillow,
+   se convierte a gris/tinta y se guarda como máscara A8; Lino la pinta con su marco.
+3. **Tamaño de rejilla y máximo 5 por fila.** Las miniaturas se guardan a 160×240; el cajón
+   usa cinco columnas. `LVGL Consola.sh` no trae `# Icon:` y recibe un icono genérico.
+4. **Lanzar y volver a Lino.** Lino escribe `launcher:<ruta>.sh` en `/tmp/lino_lanzar` y sale
+   con código 42. `lino.sh` valida la ruta, ejecuta el propio `.sh` en `/mnt/us/documents`,
+   espera su cierre y vigila con un watchdog si el lanzador se desprendió de la app (procesos
+   nuevos y estado de `awesome`). Después vuelve a pausar Amazon y relanzar Lino.
+
+**Pruebas en el PW3:** el escáner encontró los 9 lanzadores y el cajón se vio con sus iconos
+y cinco columnas. Folio Text Editor se abrió desde su tarjeta, se cerró desde su menú y volvió
+a Lino; Bible Study Hub (`BSH-LVGL.sh`) se abrió desde el cajón y volvió a Lino al cerrarlo.
+Queda pendiente probar uno a uno el resto de launchers (especialmente los basados en KOReader,
+GambatteK2 y KindleForge). Durante las pruebas hubo que limpiar un hijo huérfano
+`lipc-wait-event` que conservaba `EVIOCGRAB` tras matar Lino con SIGKILL; no es parte del flujo
+normal de cierre. Build: 983.120 bytes, md5 `f32486836317907fefd9b601e9c72620`.
+
+Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanzadores.png),
+[`49_fase4_pw3_folio_lanzador.png`](capturas/49_fase4_pw3_folio_lanzador.png),
+[`50_fase4_pw3_folio_vuelve_lino.png`](capturas/50_fase4_pw3_folio_vuelve_lino.png).
 
 ### Fase 3 — Notas
 

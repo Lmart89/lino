@@ -43,12 +43,34 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 - **Gestos:** además del cambio de página, **deslizar hacia arriba desde la zona inferior**
   (incluido el pie de la página) abre el cajón de aplicaciones; tocar o deslizar hacia abajo
   desde la barra superior abre el panel de control.
-- **Cajón de aplicaciones:** capa sobre Inicio; se abre con el gesto de abajo hacia arriba.
-  Registro actual: **Calendario, Ajustes, Acerca de Lino** (grupo LINO) y **Bible Study Hub,
-  Folio Text Editor, Documentos del Kindle** (grupo ACCESOS). Chips **Todas / Lino / Accesos**
-  filtran la rejilla. Se cierra con la flecha atrás; las acciones internas cierran el cajón
-  antes de abrir su página o salir.
+- **Cajón de aplicaciones = lanzadores de Documentos:** capa sobre Inicio que se abre con el
+  gesto de abajo hacia arriba. No hay registro hardcodeado ni chips: la lista sale de los
+  `.sh` de `/mnt/us/documents` que tienen `# Name:` y `# DontUseFBInk`, excluyendo el propio
+  `Lino.sh` (`toggle-ads.sh` queda fuera porque no tiene `DontUseFBInk`). Se muestra como
+  máximo **5 iconos por fila**, con el icono PNG del launcher escalado a 160×240 y su nombre.
+  Se cierra con la flecha atrás.
 - Temporizador de 20 s que actualiza reloj, estado de batería/Wi-Fi y brillo.
+
+### Lanzadores de Documentos
+
+- `lino.sh` ejecuta `python3 /mnt/us/lino/lino_lanzadores.py` antes de arrancar Lino (y tras
+  volver de una app). El escáner lee `# Name:`, `# DontUseFBInk` y `# Icon:
+  data:image/png;base64,...` de los lanzadores; convierte cada icono con Pillow a una máscara
+  A8 de 160×240 (tinta = luminancia invertida), preservando la proporción del original.
+- Deja las miniaturas y `manifest.tsv` en `/mnt/us/lino/cache/lanzadores/`. `lino_lanzadores.c`
+  carga el manifiesto en memoria al crear la interfaz; no hay iconos de apps de Documentos
+  compilados en el binario. Si un launcher no trae `# Icon:` se usa un icono genérico.
+- En el PW3 del 22 dic 2026 hay **9 lanzadores**: `BSH-LVGL.sh` y `BibleStudyHub.sh` (ambos con
+  `# Name: Bible Study Hub`, aparecen los dos), `BSHTextEditor.sh`, `Consola.sh`,
+  `Folio Text Editor.sh`, `KindleForge.sh`, `LVGL Consola.sh` (sin icono propio),
+  `gambatte-k2.sh` y `koreader.sh`.
+- Al tocar una tarjeta, Lino escribe `launcher:<ruta absoluta del .sh>` en `/tmp/lino_lanzar`
+  y sale con código 42. `lino.sh` valida que la ruta sea un `.sh` dentro de
+  `/mnt/us/documents/`, ejecuta el propio lanzador desde esa carpeta y espera su terminación.
+  Si el lanzador se desprende de su app, el watchdog observa los procesos nuevos y el estado
+  de `awesome`: cuando la app cierra o Amazon reanuda su interfaz, el bucle vuelve a pausar
+  Amazon y relanza Lino. Los destinos antiguos `bshlvgl`/`folio` se mapean a sus launchers de
+  Documentos para el dock y el widget; si faltara el archivo, hay un fallback a la ruta directa.
 
 ### Calendario (Fase 2)
 
@@ -109,13 +131,16 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
   `isCharging`, `flIntensity`) y se interpreta con tolerancia a valores inesperados. `flIntensity`
   se guarda tal cual (0–24). Para desarrollo existe `LINO_DEMO=1` y
   `LINO_DEMO_ESTADO="wifi batería brillo"` (por ejemplo `1 94 12`).
-- **Aplicaciones:** escribir `bshlvgl` o `folio` en `/tmp/lino_lanzar` y salir con código 42
-  hace que `lino.sh` ejecute BSH-LVGL o Folio Text Editor y relance Lino al terminar, después
-  de volver a pausar la interfaz de Amazon. Documentos del Kindle sale con código 0 y devuelve
-  la biblioteca stock.
+- **Lanzadores:** el protocolo general es `launcher:/mnt/us/documents/<archivo>.sh` en
+  `/tmp/lino_lanzar` y salida 42; `lino.sh` lo
+  ejecuta y vigila el cierre (ver «Lanzadores de Documentos»). También conserva los destinos
+  heredados `bshlvgl` y `folio`, que ahora apuntan a sus lanzadores de Documentos.
+  **Documentos del Kindle** (acceso del dock) sale con código 0 y devuelve la biblioteca stock.
 - **Accesos directos de Inicio:** `lino_datos.c/.h` lee y guarda hasta cinco ids en
   `/mnt/us/lino/config/accesos.tsv`; `LINO_ACCESOS` sustituye la ruta en pruebas de escritorio.
   `LINO_INICIO` y `LINO_CALENDARIO` hacen lo mismo para la variante y los eventos.
+  La caché de launchers se puede redirigir con `LINO_DOCUMENTS` y `LINO_LANZADORES_DIR` al
+  ejecutar el escáner, y con `LINO_LANZADORES` en Lino para el manifiesto.
 - **Agenda:** `lino_datos.c/.h` (eventos y configuración de la variante).
 
 ## Compilación
@@ -125,24 +150,25 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 1. genera `lv_conf.h` desde `lv_conf_template.h` de LVGL 9.6.0 con los ajustes de pantalla L8,
    Tiny TTF, fuente Inter, stdlib de musl y refrescos a 50 ms;
 2. compila los `.c` de `LVGL/src` en `obj/` y crea `obj/liblvgl.a` en paralelo;
-3. ejecuta `lino_iconos.py` para convertir los SVG en `obj/lino_iconos.c/.h`;
-4. enlaza `main.c`, `kindle_pantalla.c`, `lino.c`, `lino_datos.c` y los iconos con
-   `-static -s` para `arm-linux-musleabihf`, `cortex_a9` (PW3/PW4/K4);
-5. copia las fuentes Inter, `lino.sh` y genera `salida/documents/Lino.sh`.
+3. ejecuta `lino_iconos.py` para convertir los SVG de la interfaz en `obj/lino_iconos.c/.h`;
+4. enlaza `main.c`, `kindle_pantalla.c`, `lino.c`, `lino_datos.c`, `lino_lanzadores.c` y los
+   iconos con `-static -s` para `arm-linux-musleabihf`, `cortex_a9` (PW3/PW4/K4);
+5. copia las fuentes Inter, `lino.sh`, `lino_lanzadores.py` y genera `salida/documents/Lino.sh`.
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(982.600 bytes, aproximadamente 959 KB, con la configuración actual), `salida/lino/lino.sh`,
-`salida/lino/Inter-*.ttf` y `salida/documents/Lino.sh`.
+(983.120 bytes, aproximadamente 960 KB, con la configuración actual), `salida/lino/lino.sh`,
+`salida/lino/lino_lanzadores.py`, `salida/lino/Inter-*.ttf` y `salida/documents/Lino.sh`.
+El escáner necesita Python 3 con Pillow en el Kindle (el PW3 lo tiene en `/usr/bin/python3`).
 
 `obj/` y `salida/` están ignorados por git. Cambiar la configuración de LVGL borra `obj/`
 automáticamente para recompilarla.
 
 ## Instalación y arranque
 
-1. Crear `/mnt/us/lino/{data,config,apps,logs}` y copiar `lino`, `lino.sh` e
-   `Inter-*.ttf` a `/mnt/us/lino/`. Lino vive en su propia carpeta, separada de
-   `/mnt/us/lvglprueba/` (donde siguen BSH-LVGL y las demás pruebas nativas).
+1. Crear `/mnt/us/lino/{data,config,apps,logs,cache/lanzadores}` y copiar `lino`, `lino.sh`,
+   `lino_lanzadores.py` e `Inter-*.ttf` a `/mnt/us/lino/`. Lino vive en su propia carpeta,
+   separada de `/mnt/us/lvglprueba/` (donde siguen BSH-LVGL y las demás pruebas nativas).
 2. Copiar `Lino.sh` a `/mnt/us/documents/`. Es un scriptlet de Kindle: metadatos `# Name:
    Lino Inicio`, icono PNG de 1024×1536 incrustado en `# Icon:` y `# DontUseFBInk`.
 3. En el Kindle: Inicio → «Desde tu biblioteca» → **Lino**. La tarjeta lleva una cuadrícula de
@@ -213,9 +239,22 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   Documentos del Kindle devuelve la biblioteca de Amazon; Bible Study Hub abre y al volver
   Lino; la tarjeta de biblioteca vuelve a lanzar Lino.
 
-Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png` y
-`38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`; capturas del arnés de Fase 2 en
-`docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
+- **Lanzadores de Documentos / Lino 0.3 (22 dic 2026, 08:12–08:24):** desplegado el binario de
+  983.120 bytes, md5 `f32486836317907fefd9b601e9c72620`, con `lino.sh`
+  (`4f096871ae5e3535dcf3cc27d2f9f738`) y `lino_lanzadores.py`
+  (`ea11cf7f5d823a9a3ec15395ebbd0b11`). El escáner detectó los 9 launchers y el PW3 mostró el
+  cajón nuevo con sus iconos propios en 5 columnas. Se abrió **Folio Text Editor** desde su
+  tarjeta (launcher `Folio Text Editor.sh`), se cerró desde su menú y el supervisor relanzó
+  Lino (PID nuevo) con la UI bien dibujada; se abrió **Bible Study Hub** mediante
+  `BSH-LVGL.sh` y al cerrarlo también volvió Lino. Los logs muestran la pausa de Amazon de
+  vuelta. En la primera prueba, matar el supervisor con SIGKILL dejó hijos `lipc-wait-event`
+  heredando el `EVIOCGRAB` del táctil; se limpió el proceso huérfano y se comprobó después
+  que el nuevo Lino toma el táctil correctamente. El resto de launchers no se abrió uno a uno.
+
+Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
+`38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png` y
+`48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`; capturas del arnés
+de Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.
 
@@ -226,11 +265,16 @@ prototipo; no forman parte del binario.
 - **Reposo/despertar, Reposo y Wi-Fi real sin validar en aparato.** Están implementados, pero
   no se probaron para no dejar el Kindle sin conexión o dormido durante las pruebas.
 - **Solo PW3 probado con táctil.** PW4/K4 y la cruceta no se han validado; K4 no tiene táctil.
-- **Integración de apps parcial:** `lino.sh` reconoce `bshlvgl` y `folio`, y Documentos del
-  Kindle devuelve la biblioteca de Amazon. Calendario, Ajustes y Acerca de Lino siguen
-  compilados dentro de `lino.c`; falta extraerlos a `/mnt/us/lino/apps/<id>/` con manifiesto
-  y lanzador propio para completar la modularidad y reducir el binario/RAM del shell. Faltan
-  también puentes para KAP, Consola o Buffy Task Manager.
+- **Integración de apps parcial:** el cajón ya lista los lanzadores reales de Documentos y el
+  supervisor ejecuta cualquier `.sh` de esa carpeta con watchdog de cierre. Folio y BSH-LVGL
+  se probaron de ida y vuelta; quedan por validar individualmente BSH Text Editor,
+  BibleStudyHub táctil, Consola, LVGL Consola, GambatteK2, KOReader ASAP y KindleForge (este
+  último usa appmgrd y puede desprenderse del lanzador). Calendario, Ajustes y Acerca de Lino
+  siguen compilados dentro de `lino.c`; falta extraerlos a `/mnt/us/lino/apps/<id>/` con
+  manifiesto y lanzador propio para completar la modularidad y reducir el binario/RAM del
+  shell. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia el Kindle) no se
+  listan como aplicaciones. El dock mantiene su catálogo de accesos y «Documentos del Kindle»
+  como salida a la biblioteca de Amazon.
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.

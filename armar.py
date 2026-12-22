@@ -145,6 +145,11 @@ def main():
     with open(os.path.join(DEST, "lino.sh"), "wb") as f:
         f.write(sh)
 
+    with open(os.path.join(AQUI, "lino_lanzadores.py"), "rb") as f:
+        escaner = f.read().replace(b"\r\n", b"\n")
+    with open(os.path.join(DEST, "lino_lanzadores.py"), "wb") as f:
+        f.write(escaner)
+
     with open(os.path.join(AQUI, "iconos", "lino_lanzador.png"), "rb") as f:
         icono = "# Icon: data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
     with open(os.path.join(DOCS, "Lino.sh"), "w", newline="\n", encoding="ascii") as f:
@@ -152,7 +157,8 @@ def main():
                 "\n# DontUseFBInk\n\n/mnt/us/lino/lino.sh\n")
 
     exe = os.path.join(DEST, "lino")
-    propios = [os.path.join(AQUI, n) for n in ("main.c", "kindle_pantalla.c", "lino.c", "lino_datos.c")]
+    propios = [os.path.join(AQUI, n) for n in ("main.c", "kindle_pantalla.c", "lino.c", "lino_datos.c",
+                                                "lino_lanzadores.c")]
     cmd = [ZIG, "cc", *CFLAGS, "-DMINUTOS_INACTIVO=1440", "-static", "-s", "-o", exe,
            *propios, os.path.join(OBJ, "lino_iconos.c"), lib, "-lm"]
     print("enlazando lino...")

@@ -1,13 +1,13 @@
 #!/bin/sh
 # Lino: capa de inicio LVGL propia.
 # Toma la pantalla una vez, pausa la interfaz de Amazon y la devuelve SIEMPRE
-# al salir (trap de EXIT). Lino puede pedir abrir BSH-LVGL y volver a Lino al
-# cerrarlo: el bucle conserva la pausa de la interfaz de stock entre apps.
+# al salir (trap de EXIT). Lino puede pedir abrir un lanzador .sh de
+# /mnt/us/documents; el supervisor lo ejecuta, vigila que la app termine y
+# vuelve a Lino sin dejar que Amazon se quede como interfaz.
 
 DIR="/mnt/us/lino"
-# BSH-LVGL es una app externa opcional: sigue viviendo en su carpeta.
 BSH_DIR="/mnt/us/lvglprueba"
-mkdir -p "${DIR}/data" "${DIR}/config" "${DIR}/apps" "${DIR}/logs"
+mkdir -p "${DIR}/data" "${DIR}/config" "${DIR}/apps" "${DIR}/logs" "${DIR}/cache/lanzadores"
 LOG="${DIR}/logs/lino.log"
 cd "${DIR}" || exit 1
 
@@ -40,6 +40,85 @@ pausar_interfaz() {
 pausar_interfaz
 usleep 400000 2>/dev/null || sleep 1
 
+escanear_lanzadores() {
+    if [ -f "${DIR}/lino_lanzadores.py" ] && command -v python3 >/dev/null 2>&1; then
+        python3 "${DIR}/lino_lanzadores.py" >>"${LOG}" 2>&1 || \
+            echo "escaneo de lanzadores fallido" >>"${LOG}"
+    fi
+}
+
+listar_pids() {
+    for d in /proc/[0-9]*; do
+        [ -d "$d" ] && echo "${d#/proc/}"
+    done
+}
+
+estado_awesome() {
+    p_awesome="$(pidof awesome | awk '{print $1}')"
+    [ -n "${p_awesome}" ] || { echo "none"; return; }
+    awk '{print $3}' "/proc/${p_awesome}/stat" 2>/dev/null || echo "?"
+}
+
+# Ejecuta el .sh tal cual está en Documentos y espera a que la app cierre.
+# Si el lanzador vuelve antes que su app (por ejemplo, porque la arrancó con
+# appmgrd y se desprendió), el watchdog espera a los procesos nuevos que
+# aparecieron durante el lanzamiento. Solo después se reanuda la pausa de Lino.
+ejecutar_lanzador() {
+    ruta_lanzador="$1"
+    log_apps="${DIR}/logs/lanzadores.log"
+    pids_antes="/tmp/lino_pids_antes.$$"
+    listar_pids >"${pids_antes}"
+    ( cd /mnt/us/documents && "$ruta_lanzador" >>"${log_apps}" 2>&1 ) &
+    pid_lanzador=$!
+    wait "${pid_lanzador}"
+    log_local=$?
+    echo "app salida: ${log_local}" >>"${LOG}"
+
+    # Los lanzadores de KOReader/Folio/BSH reanudan awesome en su limpieza.
+    # Si la interfaz de Amazon ya volvió, no hay que esperar procesos nuevos:
+    # el bucle la vuelve a pausar y relanza Lino de inmediato.
+    if [ "$(estado_awesome)" != "T" ]; then
+        echo "watchdog: interfaz de Amazon reanudada; Lino la vuelve a pausar" >>"${LOG}"
+        rm -f "${pids_antes}"
+        return
+    fi
+
+    # Si el lanzador se desprendió de su app (algunos scripts arrancan la app
+    # en segundo plano y retornan), esperar mientras la app siga viva. La señal
+    # de cierre es que awesome vuelva a estar reanudado o que desaparezcan los
+    # procesos nuevos que aparecieron durante el lanzamiento.
+    intentos=0
+    while :; do
+        if [ "$(estado_awesome)" != "T" ]; then
+            echo "watchdog: interfaz de Amazon reanudada; Lino la vuelve a pausar" >>"${LOG}"
+            break
+        fi
+        nuevos=""
+        for d in /proc/[0-9]*; do
+            [ -d "$d" ] || continue
+            p="${d#/proc/}"
+            [ "${p}" = "$$" ] && continue
+            [ "${p}" = "${pid_lanzador}" ] && continue
+            grep -qx "${p}" "${pids_antes}" 2>/dev/null && continue
+            com="$(cat "${d}/comm" 2>/dev/null)"
+            [ -n "${com}" ] || continue
+            case "${com}" in
+                sh|ash|sleep|grep|awk|sed|cat|python3|ps|usleep|killall|lipc-set-prop|lipc-get-prop|rm|cp|mv|chmod|touch|date|cut|tr|head|tail|sort|tee|xargs|dirname|basename|lino)
+                    continue
+                    ;;
+            esac
+            nuevos="${nuevos} ${p}:${com}"
+        done
+        [ -z "${nuevos}" ] && break
+        if [ $((intentos % 10)) -eq 0 ]; then
+            echo "watchdog app activa (${intentos}s):${nuevos}" >>"${LOG}"
+        fi
+        sleep 1
+        intentos=$((intentos + 1))
+    done
+    rm -f "${pids_antes}"
+}
+
 # Hora local (musl no lee /etc/localtime)
 TZ=$(date +%z | awk '{s=substr($0,1,1); printf "LOC%s%d:%s", (s=="-"?"+":"-"), substr($0,2,2)+0, substr($0,4,2)}')
 export TZ
@@ -48,32 +127,39 @@ while :; do
     # La app que acaba de salir (BSH, Folio/KOReader, …) pudo reanudar awesome,
     # Juno o pillow en su limpieza: se vuelve a pausar la interfaz de Amazon.
     pausar_interfaz
+    escanear_lanzadores
     echo "--- $(date) ---" >>"${LOG}"
     "${DIR}/lino" >>"${LOG}" 2>&1
     rc=$?
     echo "lino salida: ${rc}" >>"${LOG}"
     [ "${rc}" -eq 42 ] || break
-    app="$(cat /tmp/lino_lanzar 2>/dev/null | tr -d ' \r\n')"
+    app=""
+    IFS= read -r app </tmp/lino_lanzar 2>/dev/null || true
     echo "app solicitada: ${app}" >>"${LOG}"
+    ruta=""
     case "${app}" in
-        bshlvgl)
-            # BSH-LVGL carga sus fuentes desde su propio directorio: lanzarlo
-            # desde ahí sin cambiar el cwd del supervisor (que debe seguir
-            # siendo /mnt/us/lino para relanzar Lino con sus Inter).
-            ( cd "${BSH_DIR}" && ./bshlvgl >>"${BSH_DIR}/bshlvgl.log" 2>&1 )
-            echo "app salida: $?" >>"${LOG}"
-            ;;
-        folio)
-            # Folio Text Editor es un plugin de KOReader. Su lanzador se ocupa
-            # de sus propias pausas y fuentes; al terminar, el bucle vuelve a
-            # pausar Amazon y relanza Lino.
-            ( cd /mnt/us/folio-text-editor && ./start.sh --kual --asap >>"${DIR}/logs/folio.log" 2>&1 )
-            echo "app salida: $?" >>"${LOG}"
-            ;;
+        launcher:*) ruta="${app#launcher:}" ;;
+        bshlvgl) ruta="/mnt/us/documents/BSH-LVGL.sh" ;;
+        folio) ruta="/mnt/us/documents/Folio Text Editor.sh" ;;
         *)
-            echo "app desconocida; se vuelve a Lino" >>"${LOG}"
             ;;
     esac
+    case "${ruta}" in
+        /mnt/us/documents/*.sh) ;;
+        *) ruta="" ;;
+    esac
+    if [ -n "${ruta}" ] && [ -f "${ruta}" ]; then
+        ejecutar_lanzador "${ruta}"
+    elif [ "${app}" = "bshlvgl" ]; then
+        # Compatibilidad si falta el lanzador de Documentos.
+        ( cd "${BSH_DIR}" && ./bshlvgl >>"${BSH_DIR}/bshlvgl.log" 2>&1 )
+        echo "app salida: $?" >>"${LOG}"
+    elif [ "${app}" = "folio" ]; then
+        ( cd /mnt/us/folio-text-editor && ./start.sh --kual --asap >>"${DIR}/logs/folio.log" 2>&1 )
+        echo "app salida: $?" >>"${LOG}"
+    else
+        echo "app desconocida o lanzador inexistente: ${app}" >>"${LOG}"
+    fi
     usleep 200000 2>/dev/null || sleep 1
 done
 exit 0

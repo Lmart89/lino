@@ -25,9 +25,15 @@ ajustes rápidos.
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
   parte inferior abre el cajón de aplicaciones; tocar o deslizar hacia abajo desde la barra
   superior abre el panel de control.
-- **Cajón de aplicaciones:** capa sobre Inicio con chips **Todas / Lino / Accesos**; registro
-  actual: Calendario, Ajustes, Acerca de Lino, Bible Study Hub, Folio Text Editor y Documentos
-  del Kindle. Se cierra con la flecha atrás.
+- **Cajón de aplicaciones = launchers de Documentos:** al arrancar, Lino escanea los `.sh` de
+  `/mnt/us/documents` con `# Name:` y `# DontUseFBInk`. Excluye su propio `Lino.sh` y utilidades
+  sin esa marca (como `toggle-ads.sh`). Muestra **como máximo 5 iconos por fila**, con el icono
+  PNG incrustado en cada launcher (`# Icon:`), convertido a tinta y escalado a 160×240; si un
+  lanzador no trae icono usa uno genérico. En el PW3 actual lista nueve entradas: **Bible Study
+  Hub** (de `BSH-LVGL.sh`), **BSH Text Editor**, **Bible Study Hub** (de `BibleStudyHub.sh`),
+  **Consola**, **Folio Text Editor**, **KindleForge**, **LVGL Consola**, **GambatteK2** y
+  **KOReader ASAP**. Se cierra con la flecha atrás. Ya no hay chips de filtro ni registro
+  hardcodeado en el cajón.
 - **Calendario:** app completa con rejilla mensual, navegación, selección de día, agenda y
   alta/baja de eventos. Incluye un widget en la página Agenda con tres tamaños (2×2, 4×2 y
   4×4) y modo **Organizar** para cambiar el tamaño; los eventos y la variante se guardan en
@@ -42,9 +48,12 @@ ajustes rápidos.
   (`hora<TAB>título<TAB>texto`, una por línea). Si no existe, Lino muestra una bienvenida.
 - **Ajustes y Acerca de Lino.**
 - **Pantalla de reposo** propia (ya conectada a `powerd`, pendiente de validar en el PW3).
-- **Apps externas:** Bible Study Hub (BSH-LVGL) y Folio Text Editor se lanzan desde
-  `lino.sh` y al cerrarlos se vuelve a Lino. **Documentos del Kindle** sale a la biblioteca de
-  Amazon. Sus rutas y la del propio Lino siguen separadas.
+- **Lanzamiento y vuelta a Lino:** al tocar una app del cajón, Lino pide
+  `launcher:/mnt/us/documents/<archivo>.sh` y sale con código 42. `lino.sh` valida la ruta,
+  ejecuta el propio launcher en su carpeta, espera a que la app termine (y, si el script se
+  desprendió de ella, un watchdog vigila los procesos nuevos hasta su cierre) y entonces vuelve
+  a pausar Amazon y relanzar Lino. **Documentos del Kindle** (acceso del dock) sigue saliendo a
+  la biblioteca de Amazon. Las rutas de cada app y la de Lino siguen separadas.
 - **Lanzador de biblioteca:** `Lino.sh` es un scriptlet de shell con su propio icono; en el PW3
   aparece como tarjeta **Lino** en «Desde tu biblioteca» de la pantalla de Inicio.
 
@@ -77,7 +86,8 @@ El resultado queda en `salida/`. El runtime completo se instala en su propia car
 | Archivo | Uso |
 | --- | --- |
 | `salida/lino/lino` | Binario ARMv7 estático para PW3/PW4/K4 (probado en PW3) |
-| `salida/lino/lino.sh` | Supervisor de sesión: pausa Amazon, lanza Lino, encadena BSH-LVGL/Folio y restaura al salir |
+| `salida/lino/lino.sh` | Supervisor de sesión: pausa Amazon, lanza Lino, ejecuta y vigila los launchers de Documentos y restaura al salir |
+| `salida/lino/lino_lanzadores.py` | Escáner Python/Pillow de lanzadores e iconos → `cache/lanzadores/manifest.tsv` |
 | `salida/lino/Inter-*.ttf` | Fuentes Inter que Lino carga al arrancar |
 | `salida/documents/Lino.sh` | Lanzador de biblioteca **Lino Inicio** con el icono de Lino incrustado |
 
@@ -90,7 +100,7 @@ Con el Kindle por SSH/SCP (por ejemplo en `192.168.1.3:2222`):
 
 ```sh
 ssh root@KINDLE 'mkdir -p /mnt/us/lino/data /mnt/us/lino/config /mnt/us/lino/apps /mnt/us/lino/logs'
-scp salida/lino/lino salida/lino/lino.sh \
+scp salida/lino/lino salida/lino/lino.sh salida/lino/lino_lanzadores.py \
     salida/lino/Inter-*.ttf root@KINDLE:/mnt/us/lino/
 scp salida/documents/Lino.sh root@KINDLE:/mnt/us/documents/
 ```
@@ -101,8 +111,8 @@ biblioteca abierta, refresca el inicio (o reinicia la interfaz) para ver el icon
 
 Para lanzarlo a mano: `cd /mnt/us/lino && ./lino.sh`. Los datos de Lino viven en
 `/mnt/us/lino/data/` (notificaciones y calendario), la configuración en
-`/mnt/us/lino/config/` (`inicio.tsv` y `accesos.tsv`) y los futuros mini-apps/recursos en
-`/mnt/us/lino/apps/`.
+`/mnt/us/lino/config/` (`inicio.tsv` y `accesos.tsv`), la caché de launchers e iconos en
+`/mnt/us/lino/cache/lanzadores/` y los futuros mini-apps/recursos en `/mnt/us/lino/apps/`.
 
 El **widget y acceso Bible Study Hub** necesita que BSH-LVGL esté instalado en
 `/mnt/us/lvglprueba/bshlvgl`; sin él, Lino funciona igual y avisa de que la app no está
@@ -145,21 +155,31 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.3**: 982.600 bytes, md5 `f015b2356729a3223e5e19613b74fad7`.
+Build actual **Lino 0.3**: 983.120 bytes, md5 `f32486836317907fefd9b601e9c72620`.
+Supervisor `lino.sh`: md5 `4f096871ae5e3535dcf3cc27d2f9f738`; escáner
+`lino_lanzadores.py`: md5 `ea11cf7f5d823a9a3ec15395ebbd0b11`.
 
 Verificado en el **PW3** el 22 de diciembre de 2026:
 
 - Inicio con reloj, widget de Bible Study Hub, zona central vacía y dock de cuatro accesos.
 - Panel abierto con el gesto desde la barra superior; brillo `12/24` → `+` → `13` → `−` → `12`
   con `flIntensity` (pasos de 1 y rango 0–24).
-- Cajón de aplicaciones abierto con el gesto de abajo hacia arriba; incluye Calendario,
-  Ajustes, Acerca de, Bible Study Hub, Folio Text Editor y Documentos del Kindle.
-- Mantener pulsado un acceso abre su menú; **Cancelar** no modifica nada; **Mover** cambia el
-  orden; **Reasignar** permite elegir otra app; **Quitar** elimina el acceso y los restantes
-  se recentran. La configuración se guarda en `/mnt/us/lino/config/accesos.tsv`.
-- Folio Text Editor abre desde su acceso, se cierra desde su menú y vuelve a Lino.
-  Documentos del Kindle devuelve la biblioteca de Amazon; Bible Study Hub también abre desde
-  el dock. El lanzador de biblioteca relanza Lino correctamente.
+- Gesto de abajo hacia arriba abre el cajón. El escáner detectó **9 launchers** en
+  `/mnt/us/documents` y el cajón los mostró en una rejilla de **5 columnas** con sus iconos
+  PNG reales escalados a 160×240; `LVGL Consola` (sin `# Icon:`) usa el icono genérico.
+- **Folio Text Editor** se abrió desde su tarjeta del cajón (ejecutando el launcher de
+  Documentos), se cerró desde su propio menú y volvió a Lino. **Bible Study Hub** (`BSH-LVGL.sh`)
+  también se abrió desde el cajón y volvió a Lino tras cerrarlo; el supervisor volvió a pausar
+  Amazon en ambos casos.
+- El cajón ya no muestra Calendario, Ajustes ni Acerca de como apps: la lista corresponde a
+  los lanzadores de Documentos. Ajustes sigue en el engranaje del panel; Acerca de, dentro de
+  Ajustes; Calendario, en Agenda y en el acceso del dock.
+- Se mantienen el menú contextual de accesos (Quitar/Mover/Reasignar/Cancelar y acción
+  dinámica), el recentrado y la persistencia en `/mnt/us/lino/config/accesos.tsv`.
+- Queda pendiente probar individualmente el resto de launchers (BSH Text Editor, BibleStudyHub
+  táctil, Consola, LVGL Consola, GambatteK2, KOReader ASAP y KindleForge). El supervisor ya
+  espera al proceso del lanzador y, si éste se desprende de su app, vigila los procesos nuevos
+  hasta que cierran.
 
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la
@@ -172,7 +192,8 @@ Pendiente / mejoras abiertas:
   externas se encadenan desde `lino.sh`, pero Calendario, Ajustes y Acerca de Lino aún se
   compilan dentro de `lino.c`. El siguiente paso es sacar cada app a su ruta
   `/mnt/us/lino/apps/<id>/` con un manifiesto y un lanzador propio, dejando en el binario
-  principal solo el shell (barra, Inicio, dock, gestos, panel y registro de apps).
+  principal solo el shell (barra, Inicio, dock, gestos y panel). El cajón ya se alimenta de
+  los launchers de Documentos; falta ese paso para las apps internas.
 - **Fase 3 — Notas:** editor, teclado en pantalla y widget; después más herramientas.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el comportamiento de brillo 0 y 24 en el
   aparato.
@@ -188,6 +209,8 @@ Pendiente / mejoras abiertas:
 ├─ armar.py                 compilación completa y lanzador
 ├─ lino.c / lino.h          interfaz: inicio, panel, ajustes, reposo
 ├─ lino_datos.c / .h        eventos de calendario y configuración de inicio
+├─ lino_lanzadores.c / .h   manifiesto y máscaras A8 de los launchers descubiertos
+├─ lino_lanzadores.py       escáner de Documentos (.sh → nombre, icono PNG → A8)
 ├─ main.c                   bucle runtime: pantalla, táctil, botones y powerd
 ├─ kindle_pantalla.c / .h   framebuffer/EPDC y refrescos de tinta
 ├─ lino_iconos.py           SVG → C A8 (se ejecuta al compilar)

@@ -15,6 +15,7 @@
 #include "lino_iconos.h"
 #include "kindle_pantalla.h"
 #include "lino_datos.h"
+#include "lino_lanzadores.h"
 
 #define TINTA       lv_color_hex(0x111111)
 #define BLANCO      lv_color_white()
@@ -1669,8 +1670,7 @@ static lv_obj_t *raiz;
 static lv_obj_t *lbl_reloj, *lbl_fecha, *lbl_saludo;
 static lv_obj_t *btn_badge;
 static lv_obj_t *hojas, *paginas[2], *puntos[2], *lbl_ayuda_pagina, *cajon;
-static lv_obj_t *cajon_lista, *cajon_chips[3];
-static int cajon_filtro;
+static lv_obj_t *cajon_lista;
 static int pagina_actual;
 static Gesto gesto_pagina = {0, 0, 0, 0};
 
@@ -2081,93 +2081,71 @@ static void construir_pagina_agenda(lv_obj_t *p) {
     calendario_widget_crear(p);
 }
 
-/* Registro mínimo de apps (Fase 1). El cajón se dibuja a partir de esta tabla. */
-typedef struct {
-    const char *grupo;
-    const char *nombre;
-    const lv_image_dsc_t *icono;
-    void (*accion)(void);
-} LinoAppReg;
+/* ------------------------------------------------------------------ */
+/* Cajón de aplicaciones: lanzadores .sh descubiertos en Documentos     */
+/* ------------------------------------------------------------------ */
 
-static void app_ajustes(void) { lino_abrir_ajustes(); }
-static void app_acerca(void) { lino_abrir_acerca(); }
-static void app_biblia(void) { lino_cerrar_cajon(); al_abrir_biblia(NULL); }
-static void app_folio(void) { lino_cerrar_cajon(); al_abrir_folio(NULL); }
-static void app_documentos(void) { lino_cerrar_cajon(); al_salir_kindle(NULL); }
-static void app_calendario(void) { lino_cerrar_cajon(); cal_app_abrir(); }
-
-static LinoAppReg APPS[] = {
-    {"LINO", "Calendario", &li_calendar, app_calendario},
-    {"LINO", "Ajustes", &li_settings, app_ajustes},
-    {"LINO", "Acerca de", &li_info, app_acerca},
-    {"ACCESOS", "Bible Study Hub", &li_book, app_biblia},
-    {"ACCESOS", "Folio Text Editor", &li_folio, app_folio},
-    {"ACCESOS", "Documentos del Kindle", &li_documentos, app_documentos},
-};
-
-static void cajon_accion_cb(lv_event_t *e) {
-    LinoAppReg *a = lv_event_get_user_data(e);
-    if (a && a->accion) a->accion();
+static void cajon_lanzador_cb(lv_event_t *e) {
+    LinoLanzador *app = lv_event_get_user_data(e);
+    if (!app || !app->ruta[0]) return;
+    FILE *f = fopen(RUTA_LANZAR, "w");
+    if (!f) { avisar("No se puede abrir la app"); return; }
+    /* Protocolo: el supervisor valida la ruta, ejecuta el propio .sh de
+       Documentos y, tras vigilar su cierre, pausa Amazon y relanza Lino. */
+    fprintf(f, "launcher:%s\n", app->ruta);
+    fclose(f);
+    codigo_salida = 42;
+    cb_salir(NULL);
 }
 
 static void cajon_cerrar_cb(lv_event_t *e) { (void)e; lino_cerrar_cajon(); }
 
-static void cajon_tile(lv_obj_t *p, int cx, int y, LinoAppReg *app) {
+static void cajon_tile(lv_obj_t *p, int cx, int y, LinoLanzador *app) {
     lv_obj_t *c = caja_clic(p);
-    lv_obj_set_pos(c, cx - U(62), y);
-    lv_obj_set_size(c, U(124), U(124));
-    lv_obj_set_style_radius(c, U(34), 0);
+    lv_obj_set_pos(c, cx - U(80), y);
+    lv_obj_set_size(c, U(160), U(240));
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(c, NUBE, 0);
+    lv_obj_set_style_bg_color(c, BLANCO, 0);
     lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
-    pulsable(c, cajon_accion_cb, app);
-    lv_obj_t *im = imagen(c, app->icono, TINTA);
+    lv_obj_set_style_radius(c, U(12), 0);
+    lv_obj_set_style_border_width(c, U(1), 0);
+    lv_obj_set_style_border_color(c, LINEA, 0);
+    lv_obj_set_style_clip_corner(c, true, 0);
+    pulsable(c, cajon_lanzador_cb, app);
+    lv_obj_t *im = imagen(c, &app->imagen, TINTA);
+    lv_image_set_pivot(im, app->ancho / 2, app->alto / 2);
+    lv_image_set_scale(im, (uint32_t)(256 * U(160) / app->ancho));
     lv_obj_center(im);
-    lv_obj_t *l = texto(p, f_app, app->nombre);
-    lv_obj_set_width(l, U(232));
+    lv_obj_t *l = texto(p, f_micro, app->nombre);
+    lv_obj_set_width(l, U(190));
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(l, cx - U(116), y + U(134));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_pos(l, cx - U(95), y + U(250));
 }
 
 static void cajon_redibujar(void) {
     if (!cajon_lista) return;
     lv_obj_clean(cajon_lista);
-    int col = (W - U(96)) / 4;
-    int cx0 = U(48) + col / 2;
-    int y = 0, c = 0;
-    const char *gr = NULL;
-    for (unsigned i = 0; i < sizeof APPS / sizeof APPS[0]; i++) {
-        if (cajon_filtro == 1 && strcmp(APPS[i].grupo, "LINO") != 0) continue;
-        if (cajon_filtro == 2 && strcmp(APPS[i].grupo, "ACCESOS") != 0) continue;
-        if (!gr || strcmp(gr, APPS[i].grupo) != 0) {
-            if (c) { y += U(220); c = 0; }
-            texto_en(cajon_lista, f_micro, APPS[i].grupo, U(48), y, GRIS_2);
-            gr = APPS[i].grupo;
-            y += U(64);
-        }
-        cajon_tile(cajon_lista, cx0 + c * col, y, &APPS[i]);
-        c++;
-        if (c == 4) { y += U(220); c = 0; }
+    int total = lino_lanzadores_total();
+    if (total == 0) {
+        texto_en(cajon_lista, f_texto, "No hay lanzadores de aplicaciones en /mnt/us/documents",
+                 U(56), U(20), GRIS);
+        return;
     }
-}
-
-static void cajon_filtro_cb(lv_event_t *e) {
-    int f = (int)(intptr_t)lv_event_get_user_data(e);
-    cajon_filtro = f;
-    for (int i = 0; i < 3; i++) {
-        if (!cajon_chips[i]) continue;
-        int sel = i == f;
-        lv_obj_set_style_bg_color(cajon_chips[i], sel ? TINTA : NUBE, 0);
-        lv_obj_t *l = lv_obj_get_child(cajon_chips[i], 0);
-        if (l) lv_obj_set_style_text_color(l, sel ? BLANCO : TINTA, 0);
+    /* Como máximo 5 iconos por fila; el icono es el del propio lanzador. */
+    const int cols = 5;
+    int colw = (W - U(96)) / cols;
+    int x0 = U(48) + colw / 2;
+    int pitch = U(300);
+    for (int i = 0; i < total; i++) {
+        LinoLanzador *app = lino_lanzador(i);
+        if (!app) continue;
+        cajon_tile(cajon_lista, x0 + (i % cols) * colw, (i / cols) * pitch, app);
     }
-    cajon_redibujar();
-    kp_limpiar();
 }
 
 void lino_mostrar_cajon(void) {
     if (cajon || !raiz) return;
-    cajon_filtro = 0;
     cajon = caja_clic(raiz);
     lv_obj_set_pos(cajon, 0, U(78));
     lv_obj_set_size(cajon, W, H - U(78));
@@ -2184,31 +2162,19 @@ void lino_mostrar_cajon(void) {
     lv_obj_t *bi = imagen(bt, &li_back, TINTA);
     lv_obj_center(bi);
     texto_en(cajon, f_pag_tit, "Aplicaciones", U(140), U(22), TINTA);
+    char cuenta[64];
+    snprintf(cuenta, sizeof cuenta, "%d lanzadores · Documentos", lino_lanzadores_total());
+    lv_obj_t *lc = texto(cajon, f_texto, cuenta);
+    lv_obj_set_style_text_color(lc, GRIS, 0);
+    lv_obj_align(lc, LV_ALIGN_TOP_RIGHT, -U(48), U(40));
 
-    /* Filtros tipo Android: Todas / Lino / Accesos. */
-    const char *etiquetas[3] = {"Todas", "Lino", "Accesos"};
-    int anchos[3] = {130, 112, 150};
-    int x = 48;
-    for (int i = 0; i < 3; i++) {
-        lv_obj_t *ch = caja_clic(cajon);
-        cajon_chips[i] = ch;
-        lv_obj_set_pos(ch, U(x), U(112));
-        lv_obj_set_size(ch, U(anchos[i]), U(56));
-        lv_obj_set_style_bg_opa(ch, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(ch, i == 0 ? TINTA : NUBE, 0);
-        lv_obj_set_style_radius(ch, LV_RADIUS_CIRCLE, 0);
-        pulsable(ch, cajon_filtro_cb, (void *)(intptr_t)i);
-        lv_obj_t *l = texto(ch, f_app, etiquetas[i]);
-        lv_obj_set_style_text_color(l, i == 0 ? BLANCO : TINTA, 0);
-        lv_obj_center(l);
-        x += anchos[i] + 12;
-    }
     cajon_lista = caja(cajon);
-    lv_obj_set_pos(cajon_lista, 0, U(192));
-    lv_obj_set_size(cajon_lista, W, U(1040));
+    lv_obj_set_pos(cajon_lista, 0, U(118));
+    lv_obj_set_size(cajon_lista, W, H - U(78) - U(118) - U(60));
+    lv_obj_add_flag(cajon_lista, LV_OBJ_FLAG_SCROLLABLE);
     cajon_redibujar();
 
-    texto_centrado(cajon, f_texto, "Desliza desde arriba para el panel · atrás para volver", U(1280), GRIS_2);
+    texto_centrado(cajon, f_texto, "Toca una app · al cerrarla vuelves a Lino · atrás para volver", U(1280), GRIS_2);
     kp_limpiar();
 }
 
@@ -2217,7 +2183,6 @@ void lino_cerrar_cajon(void) {
     lv_obj_delete(cajon);
     cajon = NULL;
     cajon_lista = NULL;
-    cajon_chips[0] = cajon_chips[1] = cajon_chips[2] = NULL;
     kp_limpiar();
 }
 
@@ -2284,8 +2249,7 @@ static void construir_inicio(void) {
     btn_badge = NULL;
     hojas = NULL; paginas[0] = paginas[1] = NULL;
     puntos[0] = puntos[1] = NULL; lbl_ayuda_pagina = NULL; cajon = NULL;
-    cajon_lista = NULL; cajon_chips[0] = cajon_chips[1] = cajon_chips[2] = NULL;
-    cajon_filtro = 0;
+    cajon_lista = NULL;
     cal_widget = NULL;
     dock_cont = NULL;
     dock_menu = NULL;
@@ -2484,6 +2448,7 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
     }
     notis_leer();
     lino_datos_iniciar();
+    lino_lanzadores_cargar();
     calendario_iniciar_estado();
     cargar_fuentes();
     lv_obj_t *scr = lv_screen_active();
