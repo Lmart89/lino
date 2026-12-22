@@ -102,6 +102,14 @@ ejecutar_lanzador() {
     log_local=$?
     echo "app salida: ${log_local}" >>"${LOG}"
 
+    if [ "${reanimar_amazon}" != "1" ]; then
+        # Add-on Lino: el lanzador generado hace exec del binario, así que wait
+        # ya ha esperado a la app. No se aplica el watchdog de procesos nuevos
+        # (que aquí confundiría kworkers o sesiones SSH con la app).
+        rm -f "${pids_antes}"
+        return
+    fi
+
     # Los lanzadores de KOReader/Folio/BSH reanudan awesome en su limpieza.
     # Si la interfaz de Amazon ya volvió, no hay que esperar procesos nuevos:
     # el bucle la vuelve a pausar y relanza Lino de inmediato.

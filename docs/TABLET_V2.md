@@ -561,8 +561,29 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
 - **Arnés:** 18 pruebas (13 de contrato + 5 del escáner), cajón con `Hola Lino` y lista en
   Ajustes. Capturas `80`…`84`. Build final de 1.011.088 bytes, md5
   `6a74788295402cbe35710b2d39fabc79`.
-- Pendiente: SDK gráfico (Fase 3), Calculadora, KindlePad, Archivos, activar/desactivar desde
-  UI (`.disabled` por archivos por ahora), acciones rápidas, dock dinámico y widgets.
+- Pendiente: activar/desactivar desde UI (`.disabled` por archivos por ahora), acciones
+  rápidas, dock dinámico y widgets.
+
+### Fase 3 — SDK gráfico y Calculadora (22 dic 2026)
+
+- `sdk/runtime/lino_app.c` + `lino_ui.c` + `kindle_pantalla.c` + `lino_teclado.c` forman el
+  SDK gráfico: `lino_app_iniciar("Título")` monta pantalla, fuentes Inter, táctil y cabecera
+  con Atrás; `lino_ui.h` da tema, cajas, textos y botones; `lino_app_ejecutar()` atiende el
+  bucle y cierra al salir. `sdk/construir_addon.py` compila y valida apps ARM independientes
+  contra `obj/liblvgl.a` de Lino.
+- **Calculadora 0.1.0** vive en `C:\code projects\lino-apps\calculadora` (repo propio,
+  icono PNG 512×512 propio). Cuadrícula de botones C/Borrar/%/÷/×/−/+/0–9/./=; tarjeta de
+  lectura con expresión y número grande; suma, resta, multiplicación y división con
+  decimales, porcentaje, borrado y «Error» al dividir por cero.
+- **Probada en PW3 con toques reales:** `12 + 34 = 46`, `7 × 8 = 56`, `1.5 + 2.25 = 3.75`,
+  `1 ÷ 0 = Error`, `50 % = 0.5`, `123`→Borrar=`12`; Atrás vuelve a Lino. El cajón la muestra
+  primera con su icono (`addons: 1 apps`). Capturas `85`…`92`.
+- **Corrección `lino.sh`:** los add-ons no pasan por el watchdog de procesos nuevos: su
+  lanzador hace `exec` y `wait` espera a la app; así no confunde kworkers/dropbear y Lino
+  vuelve enseguida. `lino.sh` md5 `5a89530de5209052d8fa139a7fc0e018`; binario Lino
+  `6a74788295402cbe35710b2d39fabc79` (1.011.088 bytes); binario Calculadora 811.112 bytes.
+- Pendiente: Fase 4 (KindlePad y Archivos), Fase 5 (dock/acciones/widgets), powerd/reposo y
+  cruceta K4 en el runtime del SDK.
 
 ### Menú contextual flotante del dock (aplicado el 22 dic 2026)
 

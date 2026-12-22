@@ -1,9 +1,10 @@
 # Mini-apps y add-ons de Lino — contrato v1
 
-Estado: **fases 0–2 implementadas** (22 dic 2026). Contrato congelado para `api = 1`,
-esqueleto del SDK, validador, escáner/registro y lanzamiento con vuelta a Lino desde el
-cajón y Ajustes → Aplicaciones. Las fases 3–5 (SDK gráfico, primeras apps, dock/widgets)
-siguen pendientes. Este documento es la referencia para no acoplar las apps a `lino.c`.
+Estado: **fases 0–3 implementadas** (22 dic 2026). Contrato congelado para `api = 1`,
+SDK gráfico con pantalla/táctil/tema/teclado, validador, escáner/registro, lanzamiento con
+vuelta a Lino y primera app real (**Calculadora**) en su propio repositorio. Las fases 4–5
+(KindlePad, Archivos, dock/widgets) siguen pendientes. Este documento es la referencia para
+no acoplar las apps a `lino.c`.
 
 ## 1. Dos vías de extensión
 
@@ -133,15 +134,25 @@ disponible o se omite sin romper la configuración.
 `sdk/` contiene el contrato y las piezas mínimas para que cada app viva en su propio
 repositorio:
 
-- `include/lino_app.h`: versión de API, nombres de variables de entorno y códigos de salida.
-- `validar_paquete.py`: validador de manifiesto, `exec` e icono; devuelve diagnóstico claro.
-- `plantilla/`: paquete de ejemplo (`id=hola`) con manifiesto, icono PNG propio y una fuente C
-  mínima para comprobar el empaquetado.
-- `pruebas/test_contrato.py`: pruebas positivas y negativas del contrato.
+- `include/lino_app.h` + `runtime/lino_app.c`: contrato y runtime de la Fase 3. `lino_app_iniciar("Título")`
+  crea la pantalla, carga las fuentes Inter, abre el táctil con cola de toques y pinta la
+  cabecera común con botón Atrás; `lino_app_raiz()` es el área de contenido;
+  `lino_app_ejecutar()` atiende el táctil hasta que se pulsa Atrás y cierra la pantalla.
+- `include/lino_ui.h` + `runtime/lino_ui.c`: paleta monocroma, fuentes (`lino_f_titulo`,
+  `lino_f_cuerpo`, `lino_f_app`, `lino_f_texto`, `lino_f_micro`, `lino_f_boton`,
+  `lino_f_display`, `lino_f_grande`) y ayudas `lino_ui_caja`, `lino_ui_texto`,
+  `lino_ui_boton` (estilos claro/oscuro/borde) y `lino_ui_u`.
+- `runtime/kindle_pantalla.c/.h` y `runtime/lino_teclado.c/.h`: copias de la Fase 3 del
+  driver de tinta de Lino y del teclado general de BSH-LVGL para apps que los necesiten.
+- `construir_addon.py`: compila `src/*.c` + runtime con `obj/liblvgl.a` de Lino (ARMv7
+  estático, `-s`), copia manifiesto/icono y valida el paquete. Requiere Lino compilado,
+  `ZIG`, `LVGL` y `LINO_CORE`. Las fuentes se leen en ejecución de `/mnt/us/lino` o
+  `LINO_FONTS_DIR`.
+- `validar_paquete.py`, `plantilla/` y `pruebas/`: contrato y pruebas de empaquetado.
 
-La biblioteca de interfaz se incorporará en la Fase 3 (driver de tinta/táctil, tema, fuentes,
-controles, cabecera, teclado general de BSH-LVGL y empaquetado). Cada app enlazará esa
-biblioteca en su propio binario estático ARM; no se enlaza `lino.c`.
+Cada app enlaza esa biblioteca en su propio binario estático ARM; no se enlaza `lino.c`.
+El runtime inicial está orientado a apps táctiles de una pantalla; aún no implementa powerd,
+reposo/suspensión ni entrada por cruceta (PW3/PW4 con táctil).
 
 ## 6. Primeras apps
 
@@ -171,7 +182,7 @@ Todas se construyen como ejecutables independientes y se instalan copiando su ca
 | **0 — Contrato** | Hecha: este documento, `sdk/`, validador, plantilla compilable y pruebas | La plantilla empacada valida; los casos inválidos se rechazan |
 | **1 — Registro** | Hecha: `lino_apps.py`, `lino_apps_validar.py`, caché de apps/iconos y `lino_apps.c/.h` | Copiar una carpeta válida la registra; un manifiesto roto no afecta a Lino |
 | **2 — Lanzar y volver** | Hecha: `app:<id>` en `lino.sh`, cajón y Ajustes → Aplicaciones | Un add-on real abre, sale y Lino vuelve en el PW3 |
-| **3 — SDK y primera vertical** | SDK de interfaz, plantilla definitiva y Calculadora en su repo | Calculadora se instala y funciona desde el cajón |
+| **3 — SDK y primera vertical** | Hecha: SDK gráfico, `construir_addon.py` y **Calculadora** en su propio repo | Calculadora se instala y funciona desde el cajón |
 | **4 — KindlePad y Archivos** | KindlePad con icono propio, notas, teclado y persistencia; Archivos en solo lectura | Ambas se instalan por separado y vuelven a Lino; KindlePad conserva notas |
 | **5 — Dock, widgets y dureza** | Asignación de add-ons al dock, acciones, widget de notas y pruebas de fallos | Reasignar persiste; widget se actualiza; borrar/crashear una app no rompe Lino |
 
@@ -207,6 +218,32 @@ Capturas: `80_fase10_pw3_cajon_addon.png`, `81_fase10_pw3_ajustes_apps.png`,
 `82_fase10_pw3_addon_en_marcha.png`, `83_fase10_host_cajon_addons.png`,
 `84_fase10_host_ajustes_apps.png`.
 
-No están en esta entrega: el SDK gráfico, las apps reales, el interruptor UI de
+No están en esta entrega: KindlePad, Archivos, el interruptor UI de
 habilitar/deshabilitar (por ahora se usa el archivo `.disabled`), las acciones rápidas, el dock
 dinámico y los widgets de add-ons.
+
+
+## 9. Fase 3 — SDK gráfico y Calculadora (22 dic 2026)
+
+- **SDK gráfico:** `sdk/runtime/lino_app.c` + `lino_ui.c` y cabeceras públicas
+  `lino_app.h`/`lino_ui.h`. `lino_app_iniciar()` pinta una pantalla blanca con cabecera
+  (círculo Atrás + título), carga Inter desde `/mnt/us/lino`, crea el táctil y entrega la
+  zona de contenido; `lino_ui_boton()` y `lino_ui_texto()` aplican el tema de Lino.
+- **Empaquetado:** `sdk/construir_addon.py` compila las fuentes de la app + runtime con
+  `liblvgl.a` de Lino, enlaza estático ARMv7 y valida el paquete final.
+- **Calculadora 0.1.0:** repositorio hermano `C:\code projects\lino-apps\calculadora`
+  (código, icono PNG propio y manifiesto). Interfaz: tarjeta de lectura con expresión y
+  número grande; teclas C, Borrar, %, ÷, ×, −, +, 0–9, punto y =; estilos claro/borde/negro.
+  Operaciones: +, −, ×, ÷ con decimales, porcentaje, borrado y error en división por cero.
+  binario ARM estático de **811.112 bytes**.
+- **Instalada en el PW3** en `/mnt/us/lino/apps/calculadora/`; el escáner la detecta
+  (`addons: 1 apps`, `Calculadora | calculadora | v0.1.0`), aparece como primera app del
+  cajón con su icono propio y se abre/cierra con Atrás. **Pruebas táctiles reales:**
+  `12 + 34 = 46`, `7 × 8 = 56`, `1.5 + 2.25 = 3.75`, `1 ÷ 0 = Error`, `50 % = 0.5`,
+  `123` → Borrar = `12`; Atrás devolvió a Lino con PID nuevo.
+- **Supervisor:** durante la prueba se detectó que el watchdog de procesos nuevos de
+  `lino.sh` confundía `kworker`/`dropbear` con la app al volver de Calculadora y no relanzaba
+  Lino. Se excluye de ese watchdog a los add-ons: su lanzador hace `exec`, por lo que `wait`
+  ya espera a la app. `lino.sh` final: md5 `5a89530de5209052d8fa139a7fc0e018`.
+- **Estado del PW3:** Calculadora instalada; Lino abierto en Inicio, brillo 13, `PS=0`.
+  Capturas: `85_fase11_pw3_cajon_calculadora.png` … `92_fase11_pw3_calculadora_borrar.png`.

@@ -1,4 +1,4 @@
-# SDK de add-ons de Lino — Fase 0
+# SDK de add-ons de Lino — Fase 3
 
 Esta carpeta contiene el **contrato público** y las herramientas mínimas para que una
 mini-app de Lino viva en su propio repositorio y se compile como ejecutable separado.
@@ -10,6 +10,12 @@ El documento normativo es [`docs/MINI_APPS.md`](../docs/MINI_APPS.md), contrato 
 | Ruta | Qué es |
 | --- | --- |
 | `include/lino_app.h` | Versión de API, variables de entorno y códigos de salida |
+| `include/lino_ui.h` | Tema monocromo, fuentes Inter, cajas, textos y botones |
+| `runtime/lino_app.c` | Pantalla, táctil con cola de toques y bucle LVGL del add-on |
+| `runtime/lino_ui.c` | Implementación del tema y fuentes del SDK |
+| `runtime/kindle_pantalla.c/.h` | Driver de tinta compartido con Lino (copia de la Fase 3) |
+| `runtime/lino_teclado.c/.h` | Teclado general de BSH-LVGL para campos de texto |
+| `construir_addon.py` | Compila `src/*.c` + runtime con `liblvgl.a` de Lino y empaqueta |
 | `validar_paquete.py` | Validador de un paquete: manifiesto, `exec` e icono PNG (fachada de `lino_apps_validar.py`) |
 | `plantilla/` | Paquete de ejemplo `hola`: manifiesto, icono propio, fuente C y `construir.py` |
 | `pruebas/test_contrato.py` | Pruebas positivas y negativas del contrato |
@@ -17,8 +23,9 @@ El documento normativo es [`docs/MINI_APPS.md`](../docs/MINI_APPS.md), contrato 
 Los add-ons **no se enlazan dentro de Lino** ni modifican `lino.c`. Cada uno es un binario
 ARM estático con su propio repositorio; el escáner `lino_apps.py` ya los descubre en
 `/mnt/us/lino/apps/<id>/`, Lino los lista en el cajón y en Ajustes → Aplicaciones, y el
-supervisor los lanza con `app:<id>`. El SDK gráfico (dibujo, tinta, tema, controles y
-teclado) todavía no está incluido: llega en la Fase 3.
+supervisor los lanza con `app:<id>`. El SDK gráfico ya está incluido: `lino_app_iniciar()`
+monta pantalla, fuentes, cabecera y botón Atrás; `lino_ui.h` ofrece cajas, textos y botones
+del tema; `lino_app_ejecutar()` atiende el táctil y termina ordenadamente.
 
 ## Validar un paquete
 
@@ -42,8 +49,30 @@ python sdk/validar_paquete.py sdk/plantilla
 
 La compilación escribe `sdk/plantilla/bin/hola` (ignorado por git). Es una fuente mínima que
 imprime su `LINO_APP_ID` y vuelve con código 0: demuestra el empaquetado y el contrato de
-proceso, todavía sin interfaz gráfica. El SDK de dibujo/tinta, tema, controles y teclado
-llega en la Fase 3.
+proceso sin interfaz gráfica. Para apps con interfaz se usa `construir_addon.py`.
+
+## Compilar una app gráfica
+
+Con Lino ya compilado (`python armar.py` en el checkout de Lino) y las variables `ZIG`,
+`LVGL` y `LINO_CORE` apuntando a Zig, LVGL 9.6.0 y el checkout de Lino:
+
+```powershell
+python $env:LINO_CORE\sdk\construir_addon.py --app . --salida build\paquete
+```
+
+La app aporta `lino-app.tsv`, `icon.png` y `src/*.c`; el script compila también
+`runtime/lino_app.c`, `runtime/lino_ui.c`, `runtime/kindle_pantalla.c` y
+`runtime/lino_teclado.c`, enlaza con `obj/liblvgl.a` de Lino y valida el paquete resultante.
+El binario es ARMv7 estático e independiente. La fuente de letras se carga en ejecución de
+`/mnt/us/lino/Inter-*.ttf` (o `LINO_FONTS_DIR`).
+
+API mínima:
+
+```c
+if (!lino_app_iniciar("Mi app")) return 1;
+// construir lino_app_raiz() con lino_ui_boton/caja/texto…
+return lino_app_ejecutar();  // vuelve al pulsar Atrás
+```
 
 Pruebas del contrato:
 
@@ -55,7 +84,7 @@ python -m unittest discover -s sdk/pruebas -v
 
 1. ~~Fase 1: escáner y registro (`lino_apps.py`, `lino_apps.c/.h`).~~ Hecha.
 2. ~~Fase 2: `app:<id>` en el supervisor, cajón de apps y vuelta a Lino.~~ Hecha.
-3. Fase 3: biblioteca de interfaz y **Calculadora** como primera app.
+3. ~~Fase 3: biblioteca de interfaz y **Calculadora** como primera app.~~ Hecha.
 4. Fase 4: **KindlePad** (icono propio, notas y teclado) y **Archivos** en solo lectura.
 
 Para probar un paquete en el PW3, copia su carpeta en `/mnt/us/lino/apps/` y reinicia Lino;

@@ -437,6 +437,23 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   `80_fase10_pw3_cajon_addon.png` … `84_fase10_host_ajustes_apps.png`. Pendientes: SDK
   gráfico, apps reales, toggle UI de `.disabled`, dock/acciones/widgets.
 
+- **Add-ons: Fase 3 — SDK gráfico y Calculadora (22 dic 2026):** `sdk/runtime/lino_app.c`
+  monta LVGL, `kindle_pantalla`, el táctil con cola de toques (lector basado en `main.c`), la
+  cabecera con Atrás y el bucle de eventos; `sdk/runtime/lino_ui.c` carga Inter desde
+  `/mnt/us/lino` y ofrece tema, textos y botones; se copiaron `kindle_pantalla` y
+  `lino_teclado` al SDK. `sdk/construir_addon.py` compila `src/*.c` + runtime contra
+  `obj/liblvgl.a` y valida el paquete. **Calculadora 0.1.0** está en el repo hermano
+  `C:\code projects\lino-apps\calculadora` (código, icono PNG 512×512 propio, manifiesto y
+  binario ARM estático de **811.112 bytes**); instalada en `/mnt/us/lino/apps/calculadora`.
+  La interfaz usa tarjeta de lectura (expresión + número grande), botones C/Borrar/%/÷/×/−/+/0–9/./=
+  y los modos claro, borde y negro. **PW3:** pruebas táctiles reales
+  `12 + 34 = 46`, `7 × 8 = 56`, `1.5 + 2.25 = 3.75`, `1 ÷ 0 = Error`, `50 % = 0.5`,
+  `123`→Borrar=`12`; Atrás vuelve a Lino. **Fix `lino.sh`:** los add-ons ya no pasan por el
+  watchdog de procesos nuevos (confundía kworkers/dropbear y bloqueaba el retorno tras cerrar
+  Calculadora); el lanzador hace `exec` y el `wait` del supervisor espera a la app.
+  `lino.sh` final md5 `5a89530de5209052d8fa139a7fc0e018`. Capturas `85`…`92`. Pendiente:
+  KindlePad, Archivos, toggle UI, dock/acciones/widgets y powerd/cruceta en el SDK.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
@@ -446,7 +463,9 @@ arnés `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png
 `66_fase7_pw3_teclado_evento.png` … `70_fase7_host_teclado_escrito.png`, las del dock de apps
 `71_fase8_pw3_dock_iconos_apps.png` … `73_fase8_host_reasignar_iconos_apps.png`, las del menú
 flotante `74_fase9_pw3_menu_dock_flotante.png` … `79_fase9_host_menu_dock_cerrado.png` y las de
-add-ons `80_fase10_pw3_cajon_addon.png` … `84_fase10_host_ajustes_apps.png`; capturas del arnés de
+add-ons `80_fase10_pw3_cajon_addon.png` … `84_fase10_host_ajustes_apps.png`, y las de
+Calculadora `85_fase11_pw3_cajon_calculadora.png` … `92_fase11_pw3_calculadora_borrar.png`;
+capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.
@@ -471,13 +490,15 @@ prototipo; no forman parte del binario.
   y KindleForge. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia el
   Kindle) no se listan como aplicaciones. El dock mantiene su catálogo de accesos y
   «Documentos del Kindle» como salida a la biblioteca de Amazon.
-- **Mini-apps add-on — fases 0–2 hechas:** contrato `api = 1` en [`MINI_APPS.md`](MINI_APPS.md),
-  SDK inicial en `sdk/`, escáner/validador/registro, lanzamiento `app:<id>` con retorno desde
-  el cajón y Ajustes → Aplicaciones. Falta la Fase 3 en adelante: SDK gráfico, **Calculadora**,
-  **KindlePad** (icono propio, notas, teclado), **Archivos** (explorador de solo lectura de
-  `/mnt/us`), dock dinámico, acciones y widgets de add-ons. El habilitar/deshabilitar se hace
-  por ahora con `.disabled`; no hay toggle en la UI. Calendario, Ajustes y Acerca de Lino
-  siguen compilados dentro de `lino.c` y no se migran en esta ruta.
+- **Mini-apps add-on — fases 0–3 hechas:** contrato `api = 1` en [`MINI_APPS.md`](MINI_APPS.md),
+  SDK gráfico en `sdk/runtime`, escáner/validador/registro, lanzamiento `app:<id>` con retorno
+  desde el cajón y Ajustes → Aplicaciones. **Calculadora 0.1.0** está instalada y probada en
+  el PW3. Faltan **KindlePad** (icono propio, notas, teclado) y **Archivos** (explorador de
+  solo lectura de `/mnt/us`) —fase 4—, y la fase 5: dock dinámico, acciones y widgets de
+  add-ons. El habilitar/deshabilitar se hace por ahora con `.disabled`; no hay toggle en la UI.
+  El runtime del SDK es táctil y de una pantalla; no cubre powerd/reposo ni cruceta K4.
+  Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c` y no se migran
+  en esta ruta.
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.

@@ -1,6 +1,8 @@
 #ifndef LINO_APP_H
 #define LINO_APP_H
 
+#include "lvgl.h"
+
 /*
  * Lino App SDK — contrato público del proceso add-on (api = 1).
  *
@@ -28,8 +30,20 @@
 extern "C" {
 #endif
 
-/* Reservado para la biblioteca de la Fase 3. Por ahora el SDK solo define
-   el contrato de empaquetado y ciclo de vida (Fase 0). */
+/* --- Runtime de interfaz (Fase 3) ------------------------------------ */
+
+/* Inicia pantalla, táctil, fuentes y la cabecera común con botón Atrás.
+   Devuelve 1 si pudo iniciar; llamar una sola vez. */
+int lino_app_iniciar(const char *titulo);
+/* Dibuja el primer cuadro y atiende los toques hasta que se pulsa Atrás,
+   se recibe SIGINT/SIGTERM o se llama a lino_app_salir(). Devuelve 0. */
+int lino_app_ejecutar(void);
+/* Pide terminar el bucle de forma ordenada. */
+void lino_app_salir(void);
+/* Raíz del contenido de la app (debajo de la cabecera). */
+lv_obj_t *lino_app_raiz(void);
+int lino_app_ancho(void);
+int lino_app_alto(void);
 
 #ifdef __cplusplus
 }
