@@ -1,10 +1,10 @@
 # Mini-apps y add-ons de Lino — contrato v1
 
-Estado: **fases 0–3 implementadas** (22 dic 2026). Contrato congelado para `api = 1`,
+Estado: **fases 0–4 implementadas** (22 dic 2026). Contrato congelado para `api = 1`,
 SDK gráfico con pantalla/táctil/tema/teclado, validador, escáner/registro, lanzamiento con
-vuelta a Lino y primera app real (**Calculadora**) en su propio repositorio. Las fases 4–5
-(KindlePad, Archivos, dock/widgets) siguen pendientes. Este documento es la referencia para
-no acoplar las apps a `lino.c`.
+vuelta a Lino y tres apps reales en repositorios propios: **Archivos**, **Calculadora** y
+**KindlePad**. Queda pendiente la fase 5 (dock dinámico, acciones y widgets de add-ons).
+Este documento es la referencia para no acoplar las apps a `lino.c`.
 
 ## 1. Dos vías de extensión
 
@@ -183,7 +183,7 @@ Todas se construyen como ejecutables independientes y se instalan copiando su ca
 | **1 — Registro** | Hecha: `lino_apps.py`, `lino_apps_validar.py`, caché de apps/iconos y `lino_apps.c/.h` | Copiar una carpeta válida la registra; un manifiesto roto no afecta a Lino |
 | **2 — Lanzar y volver** | Hecha: `app:<id>` en `lino.sh`, cajón y Ajustes → Aplicaciones | Un add-on real abre, sale y Lino vuelve en el PW3 |
 | **3 — SDK y primera vertical** | Hecha: SDK gráfico, `construir_addon.py` y **Calculadora** en su propio repo | Calculadora se instala y funciona desde el cajón |
-| **4 — KindlePad y Archivos** | KindlePad con icono propio, notas, teclado y persistencia; Archivos en solo lectura | Ambas se instalan por separado y vuelven a Lino; KindlePad conserva notas |
+| **4 — KindlePad y Archivos** | Hecha: KindlePad con icono propio, notas, teclado y persistencia; Archivos en solo lectura | Ambas se instalan por separado y vuelven a Lino; KindlePad conserva notas |
 | **5 — Dock, widgets y dureza** | Asignación de add-ons al dock, acciones, widget de notas y pruebas de fallos | Reasignar persiste; widget se actualiza; borrar/crashear una app no rompe Lino |
 
 La Fase 0 no modifica `lino.c`, `lino.sh` ni el binario actual de Lino.
@@ -218,9 +218,9 @@ Capturas: `80_fase10_pw3_cajon_addon.png`, `81_fase10_pw3_ajustes_apps.png`,
 `82_fase10_pw3_addon_en_marcha.png`, `83_fase10_host_cajon_addons.png`,
 `84_fase10_host_ajustes_apps.png`.
 
-No están en esta entrega: KindlePad, Archivos, el interruptor UI de
+No estaban en aquella entrega: KindlePad, Archivos, el interruptor UI de
 habilitar/deshabilitar (por ahora se usa el archivo `.disabled`), las acciones rápidas, el dock
-dinámico y los widgets de add-ons.
+dinámico y los widgets de add-ons. KindlePad y Archivos se añadieron en la fase 4 (sección 10).
 
 
 ## 9. Fase 3 — SDK gráfico y Calculadora (22 dic 2026)
@@ -247,3 +247,32 @@ dinámico y los widgets de add-ons.
   ya espera a la app. `lino.sh` final: md5 `5a89530de5209052d8fa139a7fc0e018`.
 - **Estado del PW3:** Calculadora instalada; Lino abierto en Inicio, brillo 13, `PS=0`.
   Capturas: `85_fase11_pw3_cajon_calculadora.png` … `92_fase11_pw3_calculadora_borrar.png`.
+
+
+## 10. Fase 4 — KindlePad y Archivos (22 dic 2026)
+
+- **KindlePad 0.1.0**: repositorio hermano `C:\code projects\lino-apps\kindlepad` (commit
+  `6679253`), icono PNG 512×512 propio, binario ARM estático **830.576 bytes**,
+  md5 `785c52b85526b14f319a89a2cedc810f`. Lista de notas con título, extracto y fecha; editor
+  multilínea con el teclado general de BSH-LVGL; autoguardado en
+  `/mnt/us/lino/data/apps/kindlepad/notes/nota_<época>.txt`; botones **Nueva nota**,
+  **Volver** y **Guardar**. Vaciado el texto de una nota existente, su archivo se elimina.
+  **PW3:** con toques reales se escribió `Hola`, salto de línea y `Mundo`; el archivo se creó
+  al teclear, Guardar volvió a la lista «1 nota», tocar la tarjeta reabrió el texto y tras
+  Atrás → relanzar KindlePad la nota seguía allí. La nota de prueba se borró al terminar.
+- **Archivos 0.1.0**: repositorio hermano `C:\code projects\lino-apps\archivos` (commit
+  `cb10f0f`), icono PNG 512×512 propio, binario ARM estático **823.064 bytes**,
+  md5 `36da177e73974a9097121a4957e9891e`. Explorador de **solo lectura** desde `/mnt/us`
+  (orden: carpetas primero, luego archivos, por nombre), botón **Subir** con límite en la
+  raíz, ficha de archivo con tipo, tamaño en bytes, fecha de modificación y ruta. **PW3:**
+  recorrido `/mnt/us` → `documents` → `lino`, ficha de `Inter-Bold.ttf` (410.6 KB, 420.428
+  bytes, 21/12/2026 11:49:30, ruta completa), Volver y Subir de nuevo hasta la raíz. No
+  escribe, renombra ni borra.
+- **Estado del PW3:** instalados `archivos`, `calculadora` y `kindlepad`; el cajón muestra
+  los tres (`addons: 3 apps`, `Archivos | archivos | v0.1.0`,
+  `Calculadora | calculadora | v0.1.0`, `KindlePad | kindlepad | v0.1.0`). Lino sigue en
+  Inicio, brillo 13, `PS=0`; sin cambios de binario Lino ni de `lino.sh` en esta fase.
+  Capturas `93_fase12_pw3_cajon_tres_addons.png` … `101_fase12_pw3_archivos_detalle.png`.
+- Pendiente de fases posteriores: interruptor UI de habilitar/deshabilitar, botón explícito
+  de borrar nota, dock dinámico, acciones rápidas y widgets de add-ons. El SDK sigue siendo
+  táctil y de una pantalla (sin powerd/reposo ni cruceta K4).

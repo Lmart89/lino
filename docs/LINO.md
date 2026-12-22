@@ -451,8 +451,26 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   `123`→Borrar=`12`; Atrás vuelve a Lino. **Fix `lino.sh`:** los add-ons ya no pasan por el
   watchdog de procesos nuevos (confundía kworkers/dropbear y bloqueaba el retorno tras cerrar
   Calculadora); el lanzador hace `exec` y el `wait` del supervisor espera a la app.
-  `lino.sh` final md5 `5a89530de5209052d8fa139a7fc0e018`. Capturas `85`…`92`. Pendiente:
-  KindlePad, Archivos, toggle UI, dock/acciones/widgets y powerd/cruceta en el SDK.
+  `lino.sh` final md5 `5a89530de5209052d8fa139a7fc0e018`. Capturas `85`…`92`. Después se
+  añadieron KindlePad y Archivos en la Fase 4 (siguiente viñeta).
+
+- **Add-ons: Fase 4 — KindlePad y Archivos (22 dic 2026):** dos repositorios independientes.
+  **KindlePad 0.1.0** (`C:\code projects\lino-apps\kindlepad`, commit `6679253`; binario
+  830.576 bytes md5 `785c52b85526b14f319a89a2cedc810f`): icono PNG propio; lista de notas, editor
+  multilínea con el teclado BSH-LVGL y autoguardado atómico en
+  `data/apps/kindlepad/notes/nota_<época>.txt`; botones Nueva nota, Volver y Guardar.
+  `Atrás` sale a Lino (cada cambio ya está guardado); vaciar el texto de una nota existente
+  elimina su archivo. **PW3:** tecleó `Hola`, Enter y `Mundo` con toques reales; el archivo
+  existió antes de Guardar; la lista mostró «1 nota»; reabrir mostró el texto; tras salir y
+  relanzar la nota persistió; la nota de prueba se borró al final.
+  **Archivos 0.1.0** (`C:\code projects\lino-apps\archivos`, commit `cb10f0f`; binario
+  823.064 bytes md5 `36da177e73974a9097121a4957e9891e`): icono propio, explorador de solo
+  lectura con inicio en `/mnt/us`, orden carpetas→archivos, botón Subir con límite en la raíz,
+  ficha de archivo con tamaño exacto, fecha y ruta. **PW3:** `/mnt/us` → `documents` → `lino`;
+  ficha de `Inter-Bold.ttf` (410.6 KB, 420.428 bytes, 21/12/2026 11:49:30, ruta completa);
+  Volver y Subir repetido hasta la raíz. No se modificó ningún archivo. **PW3 final:** los tres
+  add-ons instalados; cajón `addons: 3 apps` (Archivos, Calculadora, KindlePad); Lino en
+  Inicio, FL=13, PS=0. Capturas `93`…`101`. Sin cambios en binario Lino ni `lino.sh`.
 
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
@@ -464,7 +482,8 @@ arnés `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png
 `71_fase8_pw3_dock_iconos_apps.png` … `73_fase8_host_reasignar_iconos_apps.png`, las del menú
 flotante `74_fase9_pw3_menu_dock_flotante.png` … `79_fase9_host_menu_dock_cerrado.png` y las de
 add-ons `80_fase10_pw3_cajon_addon.png` … `84_fase10_host_ajustes_apps.png`, y las de
-Calculadora `85_fase11_pw3_cajon_calculadora.png` … `92_fase11_pw3_calculadora_borrar.png`;
+Calculadora `85_fase11_pw3_cajon_calculadora.png` … `92_fase11_pw3_calculadora_borrar.png`,
+y las de Fase 4 `93_fase12_pw3_cajon_tres_addons.png` … `101_fase12_pw3_archivos_detalle.png`;
 capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
@@ -490,15 +509,15 @@ prototipo; no forman parte del binario.
   y KindleForge. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia el
   Kindle) no se listan como aplicaciones. El dock mantiene su catálogo de accesos y
   «Documentos del Kindle» como salida a la biblioteca de Amazon.
-- **Mini-apps add-on — fases 0–3 hechas:** contrato `api = 1` en [`MINI_APPS.md`](MINI_APPS.md),
+- **Mini-apps add-on — fases 0–4 hechas:** contrato `api = 1` en [`MINI_APPS.md`](MINI_APPS.md),
   SDK gráfico en `sdk/runtime`, escáner/validador/registro, lanzamiento `app:<id>` con retorno
-  desde el cajón y Ajustes → Aplicaciones. **Calculadora 0.1.0** está instalada y probada en
-  el PW3. Faltan **KindlePad** (icono propio, notas, teclado) y **Archivos** (explorador de
-  solo lectura de `/mnt/us`) —fase 4—, y la fase 5: dock dinámico, acciones y widgets de
-  add-ons. El habilitar/deshabilitar se hace por ahora con `.disabled`; no hay toggle en la UI.
-  El runtime del SDK es táctil y de una pantalla; no cubre powerd/reposo ni cruceta K4.
-  Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c` y no se migran
-  en esta ruta.
+  desde el cajón y Ajustes → Aplicaciones. **Archivos**, **Calculadora** y **KindlePad**
+  están instaladas y probadas en el PW3. Queda la fase 5: dock dinámico, acciones y widgets
+  de add-ons. El habilitar/deshabilitar se hace por ahora con `.disabled`; no hay toggle en
+  la UI. KindlePad no tiene botón dedicado de borrar (vaciar el texto elimina la nota);
+  Archivos es de solo lectura. El runtime del SDK es táctil y de una pantalla; no cubre
+  powerd/reposo ni cruceta K4. Calendario, Ajustes y Acerca de Lino siguen compilados dentro
+  de `lino.c` y no se migran en esta ruta.
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.

@@ -673,3 +673,25 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
 5. El panel se abre desde la barra de estado en Inicio, en Agenda y dentro de una app.
 6. Salir a la biblioteca restaura Amazon y no quedan procesos de Lino; el lanzador de
    biblioteca sigue funcionando tras un reinicio del Kindle.
+
+
+### Fase 4 — KindlePad y Archivos (aplicada el 22 dic 2026)
+
+- **KindlePad 0.1.0** (`kindlepad`, repo `C:\code projects\lino-apps\kindlepad`, commit
+  `6679253`, icono 512×512 propio): lista de notas con título/extracto/fecha, editor
+  multilínea con teclado BSH-LVGL, autoguardado atómico en
+  `data/apps/kindlepad/notes/nota_<época>.txt`, botones Nueva nota / Volver / Guardar. En el
+  PW3 se escribió `Hola↵Mundo` con toques reales; la nota se creó al teclear, se guardó, se
+  reabrió y persistió tras relanzar Lino. Binario 830.576 bytes md5
+  `785c52b85526b14f319a89a2cedc810f`.
+- **Archivos 0.1.0** (`archivos`, repo `C:\code projects\lino-apps\archivos`, commit
+  `cb10f0f`, icono propio): explorador de solo lectura desde `/mnt/us`; carpetas primero y
+  luego archivos por nombre; **Subir** respeta la raíz; ficha de archivo con tipo, tamaño,
+  fecha y ruta. Probado en PW3 con `documents` → `lino` → ficha de `Inter-Bold.ttf` (410.6
+  KB / 420.428 bytes / fecha / ruta) y regreso con Volver/Subir. Binario 823.064 bytes md5
+  `36da177e73974a9097121a4957e9891e`.
+- **PW3:** add-ons instalados `archivos`, `calculadora`, `kindlepad` (`addons: 3 apps`); la
+  nota de prueba de KindlePad se borró después. Sin cambios de Lino ni `lino.sh`. Capturas
+  `93_fase12_pw3_cajon_tres_addons.png` … `101_fase12_pw3_archivos_detalle.png`.
+- Pendiente: Fase 5 (dock dinámico, acciones rápidas, widgets de add-ons), toggle UI de
+  `.disabled`, borrar nota con botón explícito, y powerd/cruceta K4 en el SDK.

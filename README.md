@@ -42,13 +42,13 @@ ajustes rápidos.
     [`fondos_ejemplo/`](fondos_ejemplo/).
 - **Dos páginas de inicio:** Inicio y **Agenda**, a la que se llega deslizando a la izquierda.
   Al pie: indicador de páginas, ayuda contextual y **Organizar**.
-- **Mini-apps add-on (fases 0–3):** contrato `api = 1` y SDK gráfico en `sdk/` para apps
-  separadas con su propio binario y repositorio. El escáner `lino_apps.py` valida
+- **Mini-apps add-on (fases 0–4):** contrato `api = 1` y SDK gráfico en `sdk/` para apps
+  separadas con su propio binario, repositorio e icono. El escáner `lino_apps.py` valida
   `/mnt/us/lino/apps/<id>/`, genera iconos A8 y lanzadores; Lino las lista primero en el
   cajón y en **Ajustes → Aplicaciones**. Al tocar una, Lino sale con 42, el supervisor la
-  ejecuta manteniendo Amazon en pausa y al salir reescanea y vuelve a Lino. **Calculadora
-  0.1.0** ya está instalada en el PW3 con su icono propio; siguen en la ruta **KindlePad**
-  (icono propio, notas y teclado) y **Archivos** (solo lectura).
+  ejecuta manteniendo Amazon en pausa y al salir reescanea y vuelve a Lino. En el PW3 están
+  instaladas **Archivos** (explorador de solo lectura), **Calculadora** y **KindlePad**
+  (notas locales con su icono propio y el teclado general).
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
   parte inferior abre el cajón de aplicaciones; tocar o deslizar hacia abajo desde la barra
   superior abre el panel de control.
@@ -270,6 +270,19 @@ confundía `kworker`/`dropbear` con la app y retrasaba el retorno; los add-ons y
 ese watchdog (su lanzador hace `exec` y `wait` espera a la app). Capturas `85`…`92` en
 `docs/capturas/`.
 
+**Fase 4 — KindlePad y Archivos, verificada el 22 de diciembre de 2026:** dos repositorios
+hermanos nuevos. **KindlePad 0.1.0** (`kindlepad`, commit `6679253`; binario 830.576 bytes,
+md5 `785c52b85526b14f319a89a2cedc810f`) tiene icono propio y usa el teclado de BSH-LVGL:
+lista de notas, editor multilínea y autoguardado en
+`/mnt/us/lino/data/apps/kindlepad/notes/nota_<época>.txt`. En el PW3 se tecleó con toques
+reales `Hola↵Mundo`, se guardó, se reabrió y persistió tras salir y relanzar Lino (la nota de
+prueba se borró después). **Archivos 0.1.0** (`archivos`, commit `cb10f0f`; binario 823.064
+bytes, md5 `36da177e73974a9097121a4957e9891e`) es un explorador de solo lectura desde
+`/mnt/us`: probado en el PW3 entrando en `documents` y `lino`, viendo `Inter-Bold.ttf` con
+ficha (410.6 KB, 420.428 bytes, fecha y ruta) y volviendo con Subir/Volver; Subir respeta la
+raíz. El cajón muestra los tres add-ons (`addons: 3 apps`). Capturas `93`…`101` en
+`docs/capturas/`. No hay cambios de binario ni de `lino.sh` respecto a la Fase 3.
+
 **Fases 1–2 de add-ons — verificadas el 22 de diciembre de 2026** (build de 1.011.088 bytes,
 md5 `6a74788295402cbe35710b2d39fabc79`; `lino.sh`
 `291281e18c772c17bfcfaf8d5716cfd2`; `lino_apps.py` `07ea2500fce148e612cbff6e18498c55`;
@@ -282,7 +295,7 @@ se comprobó que durante el add-on Lino no corre y `awesome` sigue pausado (`T`)
 Amazon repinte encima. Corregido en el PW3 el chequeo de permiso de ejecución (el FUSE de
 `/mnt/us` hacía que `os.access(X_OK)` diera falso con modo 0777). El add-on temporal se
 borró; el escáner pasó a `addons: 0 apps` y la caché quedó limpia. Capturas `80`…`84`.
-Queda pendiente la Fase 3 (SDK gráfico y Calculadora).
+Después llegarían la Fase 3 (SDK y Calculadora) y la Fase 4 (KindlePad y Archivos).
 
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la
@@ -291,13 +304,14 @@ recomendada antes de dar la Fase 2 por cerrada al 100 %.
 
 Pendiente / mejoras abiertas:
 
-- **Mini-apps add-on:** fases 0–3 hechas y probadas (contrato, escáner/registro, lanzamiento y
-  vuelta, SDK gráfico y **Calculadora** en su repo e instalada). Siguen pendientes la Fase 4
-  (**KindlePad** y **Archivos**) y la Fase 5 (dock dinámico, acciones, widgets). Tampoco hay
-  aún interruptor UI de habilitar/deshabilitar: se usa un archivo `.disabled` en la carpeta
-  del add-on. Las apps tienen su propio código, repositorio y binario ARM; no se enlazan
-  dentro de `lino.c`. El runtime gráfico del SDK es táctil y de una pantalla; powerd/reposo y
-  la cruceta de K4 quedan para más adelante.
+- **Mini-apps add-on:** fases 0–4 hechas y probadas (contrato, escáner/registro, lanzamiento y
+  vuelta, SDK gráfico, **Calculadora**, **KindlePad** y **Archivos** en repositorios propios e
+  instaladas en el PW3). Queda la Fase 5 (dock dinámico, acciones rápidas, widgets de
+  add-ons). Tampoco hay aún interruptor UI de habilitar/deshabilitar: se usa `.disabled`.
+  KindlePad no tiene botón dedicado de borrar (vaciar el texto elimina el archivo); Archivos
+  es deliberadamente de solo lectura y no abre contenidos. Las apps tienen su propio código,
+  repositorio y binario ARM; no se enlazan dentro de `lino.c`. El runtime gráfico del SDK es
+  táctil y de una pantalla; powerd/reposo y la cruceta de K4 quedan para más adelante.
 - **App interna:** Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c`;
   no es requisito para los add-ons y se decidirá más adelante si se migran.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el comportamiento de brillo 0 y 24 en el
