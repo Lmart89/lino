@@ -44,6 +44,7 @@ AJUSTES = [
     ("LV_LOG_PRINTF", "1"),
     ("LV_USE_TINY_TTF", "1"),
     ("LV_TINY_TTF_CACHE_GLYPH_CNT", "256"),
+    ("LV_FONT_MONTSERRAT_28", "1"),   # símbolos del teclado en pantalla
     ("LV_USE_THEME_MONO", "1"),
     ("LV_BUILD_EXAMPLES", "0"),
     ("LV_BUILD_DEMOS", "0"),
@@ -151,7 +152,7 @@ def main():
                 "\n# DontUseFBInk\n\n/mnt/us/lino/lino.sh\n")
 
     exe = os.path.join(DEST, "lino")
-    propios = [os.path.join(AQUI, n) for n in ("main.c", "kindle_pantalla.c", "lino.c")]
+    propios = [os.path.join(AQUI, n) for n in ("main.c", "kindle_pantalla.c", "lino.c", "lino_datos.c")]
     cmd = [ZIG, "cc", *CFLAGS, "-DMINUTOS_INACTIVO=1440", "-static", "-s", "-o", exe,
            *propios, os.path.join(OBJ, "lino_iconos.c"), lib, "-lm"]
     print("enlazando lino...")

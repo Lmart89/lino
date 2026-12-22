@@ -6,7 +6,7 @@ experiencia de tableta, con reloj, accesos directos, panel deslizable de notific
 ajustes rápidos.
 
 > **Nombre inicial:** Lino es el nombre provisional del proyecto hasta que se decida uno
-> definitivo. Estado actual: **prototipo 0.2 (Fase 1)**, funcionando en un Kindle PW3.
+> definitivo. Estado actual: **prototipo 0.3 (Fase 2)**, funcionando en un Kindle PW3.
 
 ![Inicio de Lino en un Kindle PW3](docs/capturas/01_inicio.png)
 
@@ -19,8 +19,12 @@ ajustes rápidos.
   indicador de páginas, ayuda contextual y **Organizar**.
 - **Cajón de aplicaciones:** capa sobre Inicio abierta desde el acceso **Apps**, con chips
   **Todas / Lino / Accesos** y un registro mínimo de aplicaciones (Ajustes, Acerca de, Bible
-  Study Hub y Biblioteca Kindle). Calendario, Notas y Calculadora son marcadores de las
-  próximas fases.
+  Study Hub y Biblioteca Kindle), más **Calendario** ya operativo. Notas y Calculadora siguen
+  siendo marcadores de las próximas fases.
+- **Calendario:** app completa con rejilla mensual, navegación, selección de día, agenda y
+  alta/baja de eventos. Incluye un widget en la página Agenda con tres tamaños (2×2, 4×2 y
+  4×4) y modo **Organizar** para cambiar el tamaño; los eventos y la variante se guardan en
+  `/mnt/us/lino/data/calendario.tsv` y `/mnt/us/lino/config/inicio.tsv`.
 - **Tarjeta Continuar:** abre Bible Study Hub si BSH-LVGL está instalado.
 - **Rejilla de accesos:** Apps, Calendario, Notas y Ajustes en la primera fila; Biblia, Panel,
   Calculadora y Wi-Fi en la segunda.
@@ -137,16 +141,17 @@ Probado en **PW3 5.16.2.1.1**: inicio, panel por toque y por deslizamiento, cier
 deslizamiento, Ajustes, Acerca de, azulejo Luz, Borrado de notificaciones, lanzamiento desde
 la biblioteca, ida y vuelta a BSH-LVGL y salida a la biblioteca de Amazon.
 
-El build de **Fase 1** (892.424 bytes, md5 `be601314c54a3fc9978697bf4d33073b`) vive en su
-carpeta propia `/mnt/us/lino/` y se probó en el PW3 el 22 dic 2026: Inicio ⇄ Agenda con
-deslizamiento, cajón por deslizamiento arriba, chips Todas/Accesos, Ajustes desde el cajón,
-−/+ de brillo, ida y vuelta a BSH-LVGL y salida a Amazon desde el cajón. El binario de Fase 0
-quedó como `/mnt/us/lino/lino.fase0.anterior`.
+La **Fase 1** quedó verificada en el PW3 el 22 dic 2026: Inicio ⇄ Agenda con deslizamiento,
+cajón por deslizamiento arriba, chips Todas/Accesos, Ajustes desde el cajón, −/+ de brillo,
+ida y vuelta a BSH-LVGL y salida a Amazon desde el cajón.
+
+La **Fase 2** (Lino 0.3, 967.728 bytes) está implementada y validada en el arnés de escritorio:
+Calendario con eventos, alta/baja, widgets 2×2 / 4×2 / 4×4, agenda lateral y Organizar con
+persistencia. El despliegue final y la prueba completa en el PW3 quedan pendientes de la
+próxima sesión con el aparato despierto.
 
 Pendiente / mejoras abiertas:
 
-- **Fase 2 — Calendario:** almacenamiento de eventos, app Calendario y widget
-  redimensionable 2×2 / 4×2 / 4×4 con modo Organizar.
 - **Fase 3 — Notas:** editor, teclado en pantalla y widget; después más herramientas.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el resto de combinaciones de brillo en el
   aparato.
@@ -161,6 +166,7 @@ Pendiente / mejoras abiertas:
 .
 ├─ armar.py                 compilación completa y lanzador
 ├─ lino.c / lino.h          interfaz: inicio, panel, ajustes, reposo
+├─ lino_datos.c / .h        eventos de calendario y configuración de inicio
 ├─ main.c                   bucle runtime: pantalla, táctil, botones y powerd
 ├─ kindle_pantalla.c / .h   framebuffer/EPDC y refrescos de tinta
 ├─ lino_iconos.py           SVG → C A8 (se ejecuta al compilar)

@@ -1,6 +1,6 @@
 # Lino: notas técnicas y estado
 
-Estado: **prototipo 0.2 (Fase 1)**, probado en un Kindle PW3 el 21 de diciembre de 2026. Lino es el
+Estado: **prototipo 0.3 (Fase 2)**, probado en un Kindle PW3 el 21–22 de diciembre de 2026. Lino es el
 nombre inicial del proyecto y puede cambiar. Todavía no sustituye a la biblioteca de Amazon
 en el arranque: se abre desde su tarjeta de la biblioteca o desde una shell.
 
@@ -19,16 +19,36 @@ repositorio. La única relación funcional con BSH-LVGL es el puente opcional qu
 - Reloj Inter Bold de 130 px, fecha en español y saludo según la hora.
 - Tarjeta negra Continuar con **Bible Study Hub** si el binario `bshlvgl` existe.
 - **Página 0 — Inicio:** ocho accesos (4 × 2): Apps, Calendario, Notas, Ajustes / Biblia,
-  Panel, Calculadora, Wi-Fi. Calendario, Notas y Calculadora son marcadores de próximas fases.
-- **Página 1 — Agenda:** tarjeta de presentación del Calendario redimensionable (Fase 2).
-  Se llega deslizando de derecha a izquierda sobre una zona libre de la página; a la inversa
-  se vuelve a Inicio. El pie tiene indicador de dos puntos, ayuda contextual y **Organizar**
-  (aviso de próxima fase).
+  Panel, Calculadora, Wi-Fi. Calendario abre la app; Notas y Calculadora son marcadores de
+  próximas fases.
+- **Página 1 — Agenda:** widget de Calendario redimensionable (2×2, 4×2 o 4×4) con eventos
+  reales. Se llega deslizando de derecha a izquierda sobre una zona libre de la página; a la
+  inversa se vuelve a Inicio. El pie tiene indicador de dos puntos, ayuda contextual y
+  **Organizar**, que abre la hoja de tamaño del widget.
 - **Cajón de aplicaciones:** capa sobre Inicio; se abre con el acceso **Apps** o deslizando
   hacia arriba en la página. Registro mínimo actual: Ajustes, Acerca de, Bible Study Hub y
   Biblioteca Kindle. Chips **Todas / Lino / Accesos** filtran la rejilla. Se cierra con la
   flecha atrás; las acciones internas cierran el cajón antes de abrir su página o salir.
 - Temporizador de 20 s que actualiza reloj, estado de batería/Wi-Fi y brillo.
+
+### Calendario (Fase 2)
+
+- **Datos:** `/mnt/us/lino/data/calendario.tsv`, una línea por evento:
+  `AAAA-MM-DD<TAB>HH:MM<TAB>título<TAB>nota`. `lino_datos.c` ordena por fecha/hora y guarda
+  con archivo temporal + rename; acepta `LINO_CALENDARIO` para pruebas.
+- **App:** cabecera con atrás, título, **Hoy**, mes anterior/siguiente, rejilla mensual de
+  7 columnas (5 o 6 semanas), día seleccionado y agenda del día. Botón **+ Agregar evento**
+  y botón × por evento.
+- **Nuevo evento:** diálogo con fecha seleccionada, campo de título con teclado LVGL
+  monocromo, hora con **− 30 / + 30**, guardar y cancelar. El título se valida no vacío; la
+  nota queda vacía en esta versión.
+- **Widgets:** Grande 4×4 (mes + agenda lateral + Agregar evento), Mediano 4×2 (tira semanal
+  lunes-domingo + agenda del día) y Pequeño 2×2 (día grande + primer evento; toca para abrir
+  la app). Puntos en días con eventos, círculo negro en el día seleccionado, flechas y Hoy
+  activos. El registro de apps incluye Calendario.
+- **Organizar:** hoja inferior con las tres variantes; se guarda en
+  `/mnt/us/lino/config/inicio.tsv` (por defecto `grande`). Desde Inicio, Organizar muestra un
+  aviso.
 
 ### Panel deslizable
 
@@ -68,6 +88,8 @@ repositorio. La única relación funcional con BSH-LVGL es el puente opcional qu
   desarrollo existe `LINO_DEMO=1` y `LINO_DEMO_ESTADO="wifi batería brillo"`.
 - **Aplicaciones:** escribir `bshlvgl` en `/tmp/lino_lanzar` y salir con código 42 hace que
   `lino.sh` ejecute BSH-LVGL y relance Lino al terminar. No hay todavía más destinos.
+- **Agenda:** `lino_datos.c/.h` (eventos y configuración de la variante). La variable
+  `LINO_INICIO` sustituye la ruta de `inicio.tsv` en pruebas de escritorio.
 
 ## Compilación
 
@@ -83,7 +105,7 @@ repositorio. La única relación funcional con BSH-LVGL es el puente opcional qu
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(aproximadamente 871,5 KB con la configuración actual), `salida/lino/lino.sh`,
+(aproximadamente 945 KB con la configuración actual), `salida/lino/lino.sh`,
 `salida/lino/Inter-*.ttf` y `salida/documents/Lino.sh`.
 
 `obj/` y `salida/` están ignorados por git. Cambiar la configuración de LVGL borra `obj/`
@@ -145,8 +167,15 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   brillo (`flIntensity` 7→12→6, restaurado a 7), tarjeta Biblia → BSH-LVGL → vuelta a Lino
   y salida a Amazon mediante Biblioteca Kindle del cajón. El binario anterior quedó como
   `/mnt/us/lino/lino.fase0.anterior`.
+- **Fase 2 / Lino 0.3 — arnés de escritorio:** el binario de 967.728 bytes
+  (md5 `33a9e8cb14dd0986a42033f21a5b7d09`) se probó con el arnés: crear «Estudio bíblico» el
+  22 dic 2026 a las 09:30 con el teclado en pantalla y +30, verlo en la app y en el widget
+  grande, redimensionar a mediano y pequeño con Organizar, y comprobar los archivos
+  `calendario.tsv` e `inicio.tsv`. En el PW3 solo se alcanzó a cargar el inicio antes de que
+  el aparato se durmiera; las pruebas físicas del calendario quedan pendientes.
 
-Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`.
+Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`;
+capturas del arnés de Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.
 

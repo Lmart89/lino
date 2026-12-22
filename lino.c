@@ -14,6 +14,7 @@
 #include "lino.h"
 #include "lino_iconos.h"
 #include "kindle_pantalla.h"
+#include "lino_datos.h"
 
 #define TINTA       lv_color_hex(0x111111)
 #define BLANCO      lv_color_white()
@@ -844,6 +845,805 @@ void lino_abrir_acerca(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Calendario: datos, widget, app y diálogo                            */
+/* ------------------------------------------------------------------ */
+
+static int cal_variante;
+static int cal_vista_a, cal_vista_m;
+static int cal_sel_a, cal_sel_m, cal_sel_d;
+static int cal_sem_a[7], cal_sem_m[7], cal_sem_d[7];
+static lv_obj_t *cal_widget, *cal_app, *cal_editar, *cal_dialogo;
+static lv_obj_t *cal_dlg_ta, *cal_dlg_hora_lbl, *cal_dlg_kb;
+static int cal_dlg_hora;
+
+static void calendario_refrescar(void);
+static void cal_app_mostrar(void);
+static void cal_app_abrir(void);
+static void cal_dialogo_abrir(void);
+static void cal_organizar_abrir(void);
+static void cal_editar_dibujar(void);
+static void cal_editar_cerrar(void);
+static void cal_editar_listo_cb(lv_event_t *e);
+static void calendario_widget_crear(lv_obj_t *p);
+static void calendario_widget_dibujar(void);
+
+static const char *CAL_MESES[] = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+                                  "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
+static const char *CAL_MESES_CORTOS[] = {"ene", "feb", "mar", "abr", "may", "jun", "jul",
+                                         "ago", "sep", "oct", "nov", "dic"};
+static const char *CAL_DIAS[] = {"lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"};
+
+static int cal_bisiesto(int a) { return (a % 4 == 0 && a % 100 != 0) || a % 400 == 0; }
+
+static int cal_dias_mes(int a, int m) {
+    static const int d[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (m < 1 || m > 12) return 31;
+    if (m == 2 && cal_bisiesto(a)) return 29;
+    return d[m - 1];
+}
+
+/* 0 = lunes ... 6 = domingo. */
+static int cal_dia_semana(int anio, int mes, int dia) {
+    static const int t[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+    int y = anio;
+    if (mes < 3) y--;
+    int w = (y + y / 4 - y / 100 + y / 400 + t[mes - 1] + dia) % 7;   /* 0 = domingo */
+    if (w < 0) w += 7;
+    return (w + 6) % 7;
+}
+
+static void cal_hoy(int *a, int *m, int *d) {
+    time_t s = time(NULL);
+    struct tm tm;
+    localtime_r(&s, &tm);
+    *a = tm.tm_year + 1900; *m = tm.tm_mon + 1; *d = tm.tm_mday;
+}
+
+static void cal_sumar_dias(int *a, int *m, int *d, int delta) {
+    while (delta > 0) {
+        (*d)++;
+        if (*d > cal_dias_mes(*a, *m)) {
+            *d = 1; (*m)++;
+            if (*m > 12) { *m = 1; (*a)++; }
+        }
+        delta--;
+    }
+    while (delta < 0) {
+        (*d)--;
+        if (*d < 1) {
+            (*m)--;
+            if (*m < 1) { *m = 12; (*a)--; }
+            *d = cal_dias_mes(*a, *m);
+        }
+        delta++;
+    }
+}
+
+static void cal_iso(char *b, size_t n, int a, int m, int d) {
+    snprintf(b, n, "%04d-%02d-%02d", a, m, d);
+}
+
+static void cal_capitalizar(char *s) {
+    if (s && s[0] >= 'a' && s[0] <= 'z') s[0] = (char)(s[0] - 'a' + 'A');
+}
+
+static void cal_mes_titulo(char *b, size_t n, int a, int m) {
+    snprintf(b, n, "%s %d", CAL_MESES[m - 1], a);
+    cal_capitalizar(b);
+}
+
+static void cal_fecha_corta(char *b, size_t n, int m, int d) {
+    snprintf(b, n, "%d %s", d, CAL_MESES_CORTOS[m - 1]);
+}
+
+static void cal_fecha_larga(char *b, size_t n, int a, int m, int d) {
+    snprintf(b, n, "%s, %d de %s", CAL_DIAS[cal_dia_semana(a, m, d)], d, CAL_MESES[m - 1]);
+}
+
+static int cal_eventos_fecha(int a, int m, int d, int *ids, int max) {
+    char iso[12];
+    cal_iso(iso, sizeof iso, a, m, d);
+    int total = 0, n = lino_eventos_total();
+    for (int i = 0; i < n; i++) {
+        const LinoEvento *e = lino_evento(i);
+        if (e && strcmp(e->fecha, iso) == 0) {
+            if (ids && total < max) ids[total] = i;
+            total++;
+        }
+    }
+    return total;
+}
+
+static void calendario_iniciar_estado(void) {
+    cal_variante = lino_calendario_variante();
+    if (cal_variante < 0 || cal_variante > 2) cal_variante = 2;
+    int a, m, d;
+    cal_hoy(&a, &m, &d);
+    cal_vista_a = cal_sel_a = a;
+    cal_vista_m = cal_sel_m = m;
+    cal_sel_d = d;
+    cal_widget = NULL;
+}
+
+static void cal_dia_cb(lv_event_t *e) {
+    int d = (int)(intptr_t)lv_event_get_user_data(e);
+    cal_sel_a = cal_vista_a; cal_sel_m = cal_vista_m; cal_sel_d = d;
+    calendario_refrescar();
+}
+
+static void cal_semana_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i < 0 || i > 6) return;
+    cal_sel_a = cal_sem_a[i]; cal_sel_m = cal_sem_m[i]; cal_sel_d = cal_sem_d[i];
+    cal_vista_a = cal_sel_a; cal_vista_m = cal_sel_m;
+    calendario_refrescar();
+}
+
+static void cal_mover_mes(int delta) {
+    int a = cal_vista_a, m = cal_vista_m + delta;
+    while (m < 1) { m += 12; a--; }
+    while (m > 12) { m -= 12; a++; }
+    cal_vista_a = a; cal_vista_m = m;
+    int ha, hm, hd;
+    cal_hoy(&ha, &hm, &hd);
+    cal_sel_a = a; cal_sel_m = m;
+    cal_sel_d = (a == ha && m == hm) ? hd : 1;
+}
+
+static void cal_mes_cb(lv_event_t *e) {
+    int delta = (int)(intptr_t)lv_event_get_user_data(e);
+    cal_mover_mes(delta);
+    calendario_refrescar();
+}
+
+static void cal_hoy_cb(lv_event_t *e) {
+    (void)e;
+    int a, m, d;
+    cal_hoy(&a, &m, &d);
+    cal_vista_a = cal_sel_a = a; cal_vista_m = cal_sel_m = m; cal_sel_d = d;
+    calendario_refrescar();
+}
+
+static void cal_widget_abrir_cb(lv_event_t *e) { (void)e; cal_app_abrir(); }
+static void cal_widget_agregar_cb(lv_event_t *e) { (void)e; cal_dialogo_abrir(); }
+static void cal_app_agregar_cb(lv_event_t *e) { (void)e; cal_dialogo_abrir(); }
+static void cal_app_cerrar_cb(lv_event_t *e) {
+    (void)e;
+    if (cal_app) { lv_obj_delete(cal_app); cal_app = NULL; }
+    kp_limpiar();
+}
+static void cal_evento_borrar_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    lino_evento_borrar(i);
+    calendario_refrescar();
+}
+
+static lv_obj_t *cal_boton_redondo(lv_obj_t *p, int x, int y, int d, const char *g,
+                                   lv_event_cb_t cb, void *dato) {
+    lv_obj_t *b = caja_clic(p);
+    lv_obj_set_pos(b, x, y);
+    lv_obj_set_size(b, d, d);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(b, NUBE, 0);
+    lv_obj_set_style_bg_color(b, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    pulsable(b, cb, dato);
+    lv_obj_t *l = texto(b, f_tarj_tit, g);
+    lv_obj_center(l);
+    return b;
+}
+
+static void cal_dibujar_semana_cab(lv_obj_t *p, int x0, int y0, int ancho, const lv_font_t *font,
+                                   lv_color_t color) {
+    static const char *letras[] = {"L", "M", "X", "J", "V", "S", "D"};
+    int cw = ancho / 7;
+    for (int i = 0; i < 7; i++) {
+        lv_obj_t *l = texto(p, font, letras[i]);
+        lv_obj_set_width(l, cw);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_color(l, color, 0);
+        lv_obj_set_pos(l, x0 + i * cw, y0);
+    }
+}
+
+static void cal_pintar_dia(lv_obj_t *c, int cw, int row_h, int diam, int numero, int seleccionado,
+                           int con_evento, const lv_font_t *font, lv_color_t color) {
+    int ccx = cw / 2;
+    int ccy = row_h / 2 - U(4);
+    if (seleccionado) {
+        lv_obj_t *cir = caja(c);
+        lv_obj_set_pos(cir, ccx - diam / 2, ccy - diam / 2);
+        lv_obj_set_size(cir, diam, diam);
+        lv_obj_set_style_bg_opa(cir, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(cir, TINTA, 0);
+        lv_obj_set_style_radius(cir, LV_RADIUS_CIRCLE, 0);
+    }
+    char b[8];
+    snprintf(b, sizeof b, "%d", numero);
+    lv_obj_t *l = texto(c, font, b);
+    lv_obj_set_width(l, cw);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(l, seleccionado ? BLANCO : color, 0);
+    lv_obj_set_pos(l, 0, ccy - lv_font_get_line_height(font) / 2 - U(2));
+    if (con_evento) {
+        lv_obj_t *dot = caja(c);
+        lv_obj_set_size(dot, U(8), U(8));
+        lv_obj_set_pos(dot, ccx - U(4), ccy + (seleccionado ? diam / 2 - U(11) : U(18)));
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(dot, seleccionado ? BLANCO : TINTA, 0);
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    }
+}
+
+static int cal_dibujar_mes(lv_obj_t *p, int x0, int y0, int ancho, int row_h, int diam,
+                           const lv_font_t *font, lv_color_t color) {
+    int primero = cal_dia_semana(cal_vista_a, cal_vista_m, 1);
+    int nd = cal_dias_mes(cal_vista_a, cal_vista_m);
+    int cw = ancho / 7;
+    int nrows = (primero + nd + 6) / 7;
+    for (int d = 1; d <= nd; d++) {
+        int idx = primero + d - 1, col = idx % 7, row = idx / 7;
+        lv_obj_t *c = caja_clic(p);
+        lv_obj_set_pos(c, x0 + col * cw, y0 + row * row_h);
+        lv_obj_set_size(c, cw, row_h);
+        pulsable(c, cal_dia_cb, (void *)(intptr_t)d);
+        int sel = (cal_vista_a == cal_sel_a && cal_vista_m == cal_sel_m && cal_sel_d == d);
+        cal_pintar_dia(c, cw, row_h, diam, d, sel, cal_eventos_fecha(cal_vista_a, cal_vista_m, d, NULL, 0) > 0,
+                       font, color);
+    }
+    return y0 + nrows * row_h;
+}
+
+static void cal_dibujar_semana(lv_obj_t *p, int x0, int y0, int ancho, int row_h, int diam,
+                               const lv_font_t *font) {
+    int a = cal_sel_a, m = cal_sel_m, d = cal_sel_d;
+    int wd = cal_dia_semana(a, m, d);
+    cal_sumar_dias(&a, &m, &d, -wd);
+    int cw = ancho / 7;
+    for (int i = 0; i < 7; i++) {
+        cal_sem_a[i] = a; cal_sem_m[i] = m; cal_sem_d[i] = d;
+        lv_obj_t *c = caja_clic(p);
+        lv_obj_set_pos(c, x0 + i * cw, y0);
+        lv_obj_set_size(c, cw, row_h);
+        pulsable(c, cal_semana_cb, (void *)(intptr_t)i);
+        int sel = (a == cal_sel_a && m == cal_sel_m && d == cal_sel_d);
+        cal_pintar_dia(c, cw, row_h, diam, d, sel, cal_eventos_fecha(a, m, d, NULL, 0) > 0, font, TINTA);
+        cal_sumar_dias(&a, &m, &d, 1);
+    }
+}
+
+static void cal_cabecera_mes(lv_obj_t *p) {
+    char mes[64];
+    cal_mes_titulo(mes, sizeof mes, cal_vista_a, cal_vista_m);
+    texto_en(p, f_tarj_tit, mes, U(28), U(16), TINTA);
+    cal_boton_redondo(p, U(548), U(14), U(56), "‹", cal_mes_cb, (void *)(intptr_t)-1);
+    cal_boton_redondo(p, U(616), U(14), U(56), "›", cal_mes_cb, (void *)(intptr_t)1);
+    lv_obj_t *hoy = texto(p, f_app, "Hoy");
+    lv_obj_set_width(hoy, U(80));
+    lv_obj_set_style_text_align(hoy, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_text_color(hoy, GRIS, 0);
+    lv_obj_set_pos(hoy, U(444), U(28));
+    lv_obj_set_ext_click_area(hoy, U(22));
+    pulsable(hoy, cal_hoy_cb, NULL);
+}
+
+static void cal_widget_grande(void) {
+    lv_obj_t *p = cal_widget;
+    cal_cabecera_mes(p);
+    cal_dibujar_semana_cab(p, U(24), U(84), U(648), f_micro, GRIS_2);
+    cal_dibujar_mes(p, U(24), U(116), U(648), U(124), U(62), f_tarj_tit, TINTA);
+
+    lv_obj_t *lin = caja(p);
+    lv_obj_set_pos(lin, U(696), U(22));
+    lv_obj_set_size(lin, U(2), U(932));
+    lv_obj_set_style_bg_opa(lin, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(lin, LINEA, 0);
+
+    texto_en(p, f_micro, "AGENDA", U(716), U(24), GRIS_2);
+    char corta[32];
+    cal_fecha_corta(corta, sizeof corta, cal_sel_m, cal_sel_d);
+    texto_en(p, f_peq, corta, U(716), U(50), TINTA);
+    texto_en(p, f_micro, CAL_DIAS[cal_dia_semana(cal_sel_a, cal_sel_m, cal_sel_d)], U(716), U(88), GRIS_2);
+
+    int ids[6];
+    int total = cal_eventos_fecha(cal_sel_a, cal_sel_m, cal_sel_d, ids, 4);
+    int y = U(126);
+    int max = total < 4 ? total : 4;
+    for (int i = 0; i < max; i++) {
+        const LinoEvento *ev = lino_evento(ids[i]);
+        if (!ev) continue;
+        texto_en(p, f_micro, ev->hora, U(716), y, GRIS_2);
+        lv_obj_t *t = texto_en(p, f_app, ev->titulo, U(716), y + U(24), TINTA);
+        lv_obj_set_width(t, U(226));
+        lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(t, lv_font_get_line_height(f_app));
+        y += U(86);
+    }
+    if (total == 0) {
+        texto_en(p, f_texto, "Sin eventos", U(716), U(132), GRIS);
+        texto_en(p, f_micro, "Toca + para crear", U(716), U(164), GRIS_2);
+    } else if (total > 4) {
+        char b[32];
+        snprintf(b, sizeof b, "+%d más", total - 4);
+        texto_en(p, f_texto, b, U(716), y, GRIS_2);
+    }
+
+    lv_obj_t *add = caja_clic(p);
+    lv_obj_set_pos(add, U(706), U(884));
+    lv_obj_set_size(add, U(244), U(64));
+    lv_obj_set_style_bg_opa(add, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(add, TINTA, 0);
+    lv_obj_set_style_radius(add, LV_RADIUS_CIRCLE, 0);
+    pulsable(add, cal_widget_agregar_cb, NULL);
+    lv_obj_t *al = texto(add, f_app, "+ Agregar evento");
+    lv_obj_set_style_text_color(al, BLANCO, 0);
+    lv_obj_center(al);
+
+    texto_en(p, f_micro, "Toca un día para ver su agenda", U(28), U(930), GRIS_2);
+}
+
+static void cal_widget_mediano(void) {
+    lv_obj_t *p = cal_widget;
+    cal_cabecera_mes(p);
+    cal_dibujar_semana_cab(p, U(28), U(84), U(920), f_micro, GRIS_2);
+    cal_dibujar_semana(p, U(28), U(114), U(920), U(104), U(56), f_peq);
+
+    lv_obj_t *lin = caja(p);
+    lv_obj_set_pos(lin, U(28), U(236));
+    lv_obj_set_size(lin, U(920), U(2));
+    lv_obj_set_style_bg_opa(lin, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(lin, LINEA, 0);
+
+    char largo[80];
+    cal_fecha_larga(largo, sizeof largo, cal_sel_a, cal_sel_m, cal_sel_d);
+    cal_capitalizar(largo);
+    texto_en(p, f_peq, largo, U(32), U(248), TINTA);
+
+    int ids[3];
+    int total = cal_eventos_fecha(cal_sel_a, cal_sel_m, cal_sel_d, ids, 2);
+    int y = U(292);
+    int max = total < 2 ? total : 2;
+    for (int i = 0; i < max; i++) {
+        const LinoEvento *ev = lino_evento(ids[i]);
+        if (!ev) continue;
+        texto_en(p, f_micro, ev->hora, U(32), y + U(3), GRIS_2);
+        lv_obj_t *t = texto_en(p, f_app, ev->titulo, U(108), y, TINTA);
+        lv_obj_set_width(t, U(560));
+        lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(t, lv_font_get_line_height(f_app));
+        y += U(48);
+    }
+    if (total == 0) {
+        texto_en(p, f_texto, "Sin eventos", U(32), U(292), GRIS);
+        texto_en(p, f_micro, "Toca + Agregar para crear uno", U(32), U(326), GRIS_2);
+    } else if (total > 2) {
+        char b[32];
+        snprintf(b, sizeof b, "+%d más", total - 2);
+        texto_en(p, f_texto, b, U(32), y, GRIS_2);
+    }
+
+    lv_obj_t *add = caja_clic(p);
+    lv_obj_set_pos(add, U(708), U(394));
+    lv_obj_set_size(add, U(240), U(58));
+    lv_obj_set_style_bg_opa(add, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(add, TINTA, 0);
+    lv_obj_set_style_radius(add, LV_RADIUS_CIRCLE, 0);
+    pulsable(add, cal_widget_agregar_cb, NULL);
+    lv_obj_t *al = texto(add, f_app, "+ Agregar");
+    lv_obj_set_style_text_color(al, BLANCO, 0);
+    lv_obj_center(al);
+}
+
+static void cal_widget_pequeno(void) {
+    lv_obj_t *root = caja_clic(cal_widget);
+    lv_obj_set_pos(root, 0, 0);
+    lv_obj_set_size(root, U(480), U(480));
+    pulsable(root, cal_widget_abrir_cb, NULL);
+
+    int wd = cal_dia_semana(cal_sel_a, cal_sel_m, cal_sel_d);
+    texto_en(root, f_micro, CAL_DIAS[wd], U(28), U(22), GRIS_2);
+    char num[8];
+    snprintf(num, sizeof num, "%d", cal_sel_d);
+    texto_en(root, f_reloj, num, U(20), U(42), TINTA);
+    texto_en(root, f_peq, CAL_MESES[cal_sel_m - 1], U(190), U(90), TINTA);
+    char anio[16];
+    snprintf(anio, sizeof anio, "%d", cal_sel_a);
+    texto_en(root, f_texto, anio, U(190), U(128), GRIS);
+
+    lv_obj_t *lin = caja(root);
+    lv_obj_set_pos(lin, U(28), U(238));
+    lv_obj_set_size(lin, U(424), U(2));
+    lv_obj_set_style_bg_opa(lin, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(lin, LINEA, 0);
+
+    texto_en(root, f_micro, "AGENDA", U(28), U(258), GRIS_2);
+    int ids[3];
+    int total = cal_eventos_fecha(cal_sel_a, cal_sel_m, cal_sel_d, ids, 2);
+    if (total > 0) {
+        const LinoEvento *ev = lino_evento(ids[0]);
+        if (ev) {
+            lv_obj_t *t = texto_en(root, f_titulo2, ev->titulo, U(28), U(288), TINTA);
+            lv_obj_set_width(t, U(424));
+            lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+            lv_obj_set_height(t, lv_font_get_line_height(f_titulo2));
+            texto_en(root, f_app, ev->hora, U(28), U(330), GRIS);
+        }
+        if (total > 1) {
+            char b[32];
+            snprintf(b, sizeof b, "y %d más", total - 1);
+            texto_en(root, f_texto, b, U(28), U(368), GRIS_2);
+        }
+    } else {
+        texto_en(root, f_titulo2, "Sin eventos", U(28), U(288), TINTA);
+        texto_en(root, f_texto, "Toca para abrir el calendario", U(28), U(326), GRIS);
+    }
+    texto_en(root, f_micro, "Toca para abrir Calendario", U(28), U(430), GRIS_2);
+}
+
+static void calendario_widget_dibujar(void) {
+    if (!cal_widget) return;
+    lv_obj_clean(cal_widget);
+    lv_obj_set_size(cal_widget, cal_variante == 0 ? U(480) : U(976), cal_variante == 2 ? U(976) : U(480));
+    if (cal_variante == 0) cal_widget_pequeno();
+    else if (cal_variante == 1) cal_widget_mediano();
+    else cal_widget_grande();
+}
+
+static void calendario_widget_crear(lv_obj_t *p) {
+    cal_widget = caja(p);
+    lv_obj_set_pos(cal_widget, U(48), U(186));
+    lv_obj_set_style_bg_opa(cal_widget, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cal_widget, BLANCO, 0);
+    lv_obj_set_style_border_width(cal_widget, U(2), 0);
+    lv_obj_set_style_border_color(cal_widget, LINEA, 0);
+    lv_obj_set_style_radius(cal_widget, U(34), 0);
+    calendario_widget_dibujar();
+}
+
+/* --- Aplicación Calendario ----------------------------------------- */
+
+static void calendario_refrescar(void) {
+    calendario_widget_dibujar();
+    if (cal_app) cal_app_mostrar();
+}
+
+static void cal_app_mostrar(void) {
+    if (cal_app) { lv_obj_delete(cal_app); cal_app = NULL; }
+    cal_app = caja_clic(lv_layer_top());
+    lv_obj_set_size(cal_app, W, H);
+    lv_obj_set_style_bg_opa(cal_app, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cal_app, BLANCO, 0);
+
+    lv_obj_t *bt = caja_clic(cal_app);
+    lv_obj_set_size(bt, U(78), U(78));
+    lv_obj_set_pos(bt, U(40), U(30));
+    lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(bt, NUBE, 0);
+    lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
+    pulsable(bt, cal_app_cerrar_cb, NULL);
+    lv_obj_t *bi = imagen(bt, &li_back, TINTA);
+    lv_obj_center(bi);
+    texto_en(cal_app, f_pag_tit, "Calendario", U(140), U(34), TINTA);
+    lv_obj_t *hoy = texto(cal_app, f_app, "Hoy");
+    lv_obj_set_style_text_color(hoy, GRIS, 0);
+    lv_obj_align(hoy, LV_ALIGN_TOP_RIGHT, -U(52), U(46));
+    lv_obj_set_ext_click_area(hoy, U(22));
+    pulsable(hoy, cal_hoy_cb, NULL);
+
+    char mes[64];
+    cal_mes_titulo(mes, sizeof mes, cal_vista_a, cal_vista_m);
+    texto_en(cal_app, f_tarj_tit, mes, U(52), U(132), TINTA);
+    cal_boton_redondo(cal_app, U(880), U(128), U(64), "‹", cal_mes_cb, (void *)(intptr_t)-1);
+    cal_boton_redondo(cal_app, U(952), U(128), U(64), "›", cal_mes_cb, (void *)(intptr_t)1);
+
+    cal_dibujar_semana_cab(cal_app, U(52), U(196), U(968), f_micro, GRIS_2);
+    int fin = cal_dibujar_mes(cal_app, U(52), U(236), U(968), U(110), U(62), f_tarj_tit, TINTA);
+
+    lv_obj_t *lin = caja(cal_app);
+    lv_obj_set_pos(lin, U(52), fin + U(14));
+    lv_obj_set_size(lin, U(968), U(2));
+    lv_obj_set_style_bg_opa(lin, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(lin, LINEA, 0);
+
+    char largo[80];
+    cal_fecha_larga(largo, sizeof largo, cal_sel_a, cal_sel_m, cal_sel_d);
+    cal_capitalizar(largo);
+    texto_en(cal_app, f_peq, largo, U(52), fin + U(30), TINTA);
+
+    lv_obj_t *add = caja_clic(cal_app);
+    lv_obj_set_pos(add, U(720), fin + U(22));
+    lv_obj_set_size(add, U(300), U(64));
+    lv_obj_set_style_bg_opa(add, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(add, TINTA, 0);
+    lv_obj_set_style_radius(add, LV_RADIUS_CIRCLE, 0);
+    pulsable(add, cal_app_agregar_cb, NULL);
+    lv_obj_t *al = texto(add, f_app, "+ Agregar evento");
+    lv_obj_set_style_text_color(al, BLANCO, 0);
+    lv_obj_center(al);
+
+    int ids[4];
+    int total = cal_eventos_fecha(cal_sel_a, cal_sel_m, cal_sel_d, ids, 3);
+    int y = fin + U(98);
+    if (total == 0) {
+        texto_en(cal_app, f_cuerpo, "Sin eventos para este día.", U(52), y + U(4), GRIS);
+        texto_en(cal_app, f_texto, "Toca + Agregar evento para crear uno.", U(52), y + U(44), GRIS_2);
+    }
+    int max = total < 3 ? total : 3;
+    for (int i = 0; i < max; i++) {
+        const LinoEvento *ev = lino_evento(ids[i]);
+        if (!ev) continue;
+        lv_obj_t *c = caja(cal_app);
+        lv_obj_set_pos(c, U(48), y);
+        lv_obj_set_size(c, U(976), U(112));
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(c, NUBE, 0);
+        lv_obj_set_style_radius(c, U(26), 0);
+        texto_en(c, f_peq, ev->hora, U(24), U(36), TINTA);
+        lv_obj_t *t = texto_en(c, f_app, ev->titulo, U(148), U(28), TINTA);
+        lv_obj_set_width(t, U(690));
+        lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(t, lv_font_get_line_height(f_app));
+        if (ev->nota[0]) {
+            lv_obj_t *nt = texto_en(c, f_texto, ev->nota, U(148), U(62), GRIS);
+            lv_obj_set_width(nt, U(690));
+            lv_label_set_long_mode(nt, LV_LABEL_LONG_MODE_DOTS);
+            lv_obj_set_height(nt, lv_font_get_line_height(f_texto));
+        }
+        lv_obj_t *x = caja_clic(c);
+        lv_obj_set_size(x, U(60), U(60));
+        lv_obj_align(x, LV_ALIGN_RIGHT_MID, -U(22), 0);
+        lv_obj_set_style_bg_opa(x, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(x, BLANCO, 0);
+        lv_obj_set_style_bg_color(x, PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_radius(x, LV_RADIUS_CIRCLE, 0);
+        pulsable(x, cal_evento_borrar_cb, (void *)(intptr_t)ids[i]);
+        lv_obj_t *xi = imagen(x, &li_close, TINTA);
+        lv_image_set_scale(xi, 110);
+        lv_obj_center(xi);
+        y += U(126);
+    }
+    if (total > 3) {
+        char b[32];
+        snprintf(b, sizeof b, "+%d eventos más", total - 3);
+        texto_en(cal_app, f_app, b, U(52), y, GRIS_2);
+    }
+    kp_limpiar();
+}
+
+static void cal_app_abrir(void) {
+    if (cal_editar) cal_editar_cerrar();
+    cal_vista_a = cal_sel_a;
+    cal_vista_m = cal_sel_m;
+    cal_app_mostrar();
+}
+
+/* --- Diálogo para agregar un evento --------------------------------- */
+
+static void cal_dlg_actualizar_hora(void) {
+    if (!cal_dlg_hora_lbl) return;
+    char b[16];
+    snprintf(b, sizeof b, "%02d:%02d", cal_dlg_hora / 60, cal_dlg_hora % 60);
+    lv_label_set_text(cal_dlg_hora_lbl, b);
+}
+
+static void cal_dlg_hora_cb(lv_event_t *e) {
+    int delta = (int)(intptr_t)lv_event_get_user_data(e);
+    cal_dlg_hora += delta;
+    if (cal_dlg_hora < 0) cal_dlg_hora += 24 * 60;
+    if (cal_dlg_hora >= 24 * 60) cal_dlg_hora -= 24 * 60;
+    cal_dlg_actualizar_hora();
+}
+
+static void cal_dlg_cerrar(void) {
+    if (cal_dialogo) { lv_obj_delete(cal_dialogo); cal_dialogo = NULL; }
+    cal_dlg_ta = NULL;
+    cal_dlg_hora_lbl = NULL;
+    cal_dlg_kb = NULL;
+    kp_limpiar();
+}
+
+static void cal_dlg_cancelar_cb(lv_event_t *e) { (void)e; cal_dlg_cerrar(); }
+
+static void cal_dlg_guardar_cb(lv_event_t *e) {
+    (void)e;
+    if (!cal_dlg_ta) return;
+    const char *t = lv_textarea_get_text(cal_dlg_ta);
+    if (!t || !t[0]) { avisar("Escribe un título"); return; }
+    char fecha[12], hora[8];
+    cal_iso(fecha, sizeof fecha, cal_sel_a, cal_sel_m, cal_sel_d);
+    snprintf(hora, sizeof hora, "%02d:%02d", cal_dlg_hora / 60, cal_dlg_hora % 60);
+    if (!lino_evento_agregar(fecha, hora, t, "")) { avisar("No se pudo guardar el evento"); return; }
+    cal_dlg_cerrar();
+    calendario_refrescar();
+}
+
+static void cal_dialogo_abrir(void) {
+    if (cal_dialogo) return;
+    cal_dlg_hora = 9 * 60;
+    cal_dialogo = caja_clic(lv_layer_top());
+    lv_obj_set_size(cal_dialogo, W, H);
+    lv_obj_set_style_bg_opa(cal_dialogo, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cal_dialogo, BLANCO, 0);
+
+    lv_obj_t *bt = caja_clic(cal_dialogo);
+    lv_obj_set_size(bt, U(78), U(78));
+    lv_obj_set_pos(bt, U(40), U(30));
+    lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(bt, NUBE, 0);
+    lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
+    pulsable(bt, cal_dlg_cancelar_cb, NULL);
+    lv_obj_t *bi = imagen(bt, &li_close, TINTA);
+    lv_obj_center(bi);
+    texto_en(cal_dialogo, f_pag_tit, "Nuevo evento", U(140), U(34), TINTA);
+
+    lv_obj_t *sv = caja_clic(cal_dialogo);
+    lv_obj_set_size(sv, U(220), U(64));
+    lv_obj_set_pos(sv, W - U(52) - U(220), U(32));
+    lv_obj_set_style_bg_opa(sv, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(sv, TINTA, 0);
+    lv_obj_set_style_radius(sv, LV_RADIUS_CIRCLE, 0);
+    pulsable(sv, cal_dlg_guardar_cb, NULL);
+    lv_obj_t *sl = texto(sv, f_app, "Guardar");
+    lv_obj_set_style_text_color(sl, BLANCO, 0);
+    lv_obj_center(sl);
+
+    char fecha_txt[96], completo[128];
+    cal_fecha_larga(fecha_txt, sizeof fecha_txt, cal_sel_a, cal_sel_m, cal_sel_d);
+    snprintf(completo, sizeof completo, "%s de %d", fecha_txt, cal_sel_a);
+    texto_en(cal_dialogo, f_cuerpo, completo, U(52), U(140), GRIS);
+
+    texto_en(cal_dialogo, f_micro, "TÍTULO", U(52), U(206), GRIS_2);
+    cal_dlg_ta = lv_textarea_create(cal_dialogo);
+    lv_obj_set_pos(cal_dlg_ta, U(52), U(236));
+    lv_obj_set_size(cal_dlg_ta, U(968), U(96));
+    lv_textarea_set_one_line(cal_dlg_ta, true);
+    lv_textarea_set_max_length(cal_dlg_ta, LINO_TAM_TITULO - 1);
+    lv_textarea_set_placeholder_text(cal_dlg_ta, "Escribe el título");
+    lv_obj_set_style_bg_opa(cal_dlg_ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cal_dlg_ta, NUBE, 0);
+    lv_obj_set_style_border_width(cal_dlg_ta, 0, 0);
+    lv_obj_set_style_radius(cal_dlg_ta, U(26), 0);
+    lv_obj_set_style_pad_left(cal_dlg_ta, U(24), 0);
+    lv_obj_set_style_pad_right(cal_dlg_ta, U(24), 0);
+    lv_obj_set_style_pad_top(cal_dlg_ta, U(20), 0);
+    lv_obj_set_style_pad_bottom(cal_dlg_ta, U(20), 0);
+    lv_obj_set_style_text_font(cal_dlg_ta, f_peq, 0);
+    lv_obj_set_style_text_color(cal_dlg_ta, TINTA, 0);
+    lv_obj_set_style_text_color(cal_dlg_ta, GRIS_2, LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_text_font(cal_dlg_ta, f_peq, LV_PART_TEXTAREA_PLACEHOLDER);
+
+    texto_en(cal_dialogo, f_micro, "HORA", U(52), U(370), GRIS_2);
+    lv_obj_t *men = caja_clic(cal_dialogo);
+    lv_obj_set_pos(men, U(52), U(412));
+    lv_obj_set_size(men, U(120), U(88));
+    lv_obj_set_style_bg_opa(men, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(men, NUBE, 0);
+    lv_obj_set_style_radius(men, U(26), 0);
+    pulsable(men, cal_dlg_hora_cb, (void *)(intptr_t)-30);
+    lv_obj_t *ml = texto(men, f_app, "− 30");
+    lv_obj_center(ml);
+    cal_dlg_hora_lbl = texto_en(cal_dialogo, f_pag_tit, "09:00", U(190), U(424), TINTA);
+    lv_obj_set_width(cal_dlg_hora_lbl, U(300));
+    lv_obj_set_style_text_align(cal_dlg_hora_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_t *mas = caja_clic(cal_dialogo);
+    lv_obj_set_pos(mas, U(512), U(412));
+    lv_obj_set_size(mas, U(120), U(88));
+    lv_obj_set_style_bg_opa(mas, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(mas, NUBE, 0);
+    lv_obj_set_style_radius(mas, U(26), 0);
+    pulsable(mas, cal_dlg_hora_cb, (void *)(intptr_t)30);
+    lv_obj_t *pl = texto(mas, f_app, "+ 30");
+    lv_obj_center(pl);
+
+    texto_en(cal_dialogo, f_texto, "El evento se guarda en la fecha seleccionada.", U(52), U(530), GRIS_2);
+
+    cal_dlg_kb = lv_keyboard_create(cal_dialogo);
+    lv_obj_set_size(cal_dlg_kb, W, U(470));
+    lv_obj_align(cal_dlg_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_keyboard_set_mode(cal_dlg_kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_keyboard_set_textarea(cal_dlg_kb, cal_dlg_ta);
+    lv_obj_set_style_bg_opa(cal_dlg_kb, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cal_dlg_kb, lv_color_hex(0xECECEC), 0);
+    lv_obj_set_style_border_width(cal_dlg_kb, 0, 0);
+    lv_obj_set_style_pad_all(cal_dlg_kb, U(6), 0);
+    /* Montserrat 28 trae los símbolos del teclado (borrar, mayúsculas, OK…). */
+    lv_obj_set_style_text_font(cal_dlg_kb, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_bg_opa(cal_dlg_kb, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(cal_dlg_kb, BLANCO, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(cal_dlg_kb, TINTA, LV_PART_ITEMS);
+    lv_obj_set_style_radius(cal_dlg_kb, U(8), LV_PART_ITEMS);
+    lv_obj_set_style_border_width(cal_dlg_kb, U(1), LV_PART_ITEMS);
+    lv_obj_set_style_border_color(cal_dlg_kb, LINEA, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(cal_dlg_kb, PULSO, LV_PART_ITEMS | LV_STATE_PRESSED);
+    kp_limpiar();
+}
+
+/* --- Organizar: tamaño del widget de calendario --------------------- */
+
+static void cal_variante_cb(lv_event_t *e) {
+    int v = (int)(intptr_t)lv_event_get_user_data(e);
+    if (v == cal_variante) return;
+    cal_variante = v;
+    lino_calendario_fijar_variante(v);
+    calendario_widget_dibujar();
+    if (cal_editar) cal_editar_dibujar();
+    kp_limpiar();
+}
+
+static void cal_editar_listo_cb(lv_event_t *e) { (void)e; cal_editar_cerrar(); }
+
+static void cal_editar_dibujar(void) {
+    if (!cal_editar) return;
+    lv_obj_clean(cal_editar);
+    lv_obj_t *sheet = caja(cal_editar);
+    lv_obj_set_pos(sheet, 0, U(1000));
+    lv_obj_set_size(sheet, W, H - U(1000));
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(sheet, BLANCO, 0);
+    lv_obj_set_style_border_width(sheet, U(2), 0);
+    lv_obj_set_style_border_color(sheet, LINEA, 0);
+    lv_obj_set_style_radius(sheet, U(34), 0);
+
+    lv_obj_t *han = caja(sheet);
+    lv_obj_set_pos(han, W / 2 - U(60), U(20));
+    lv_obj_set_size(han, U(120), U(8));
+    lv_obj_set_style_bg_opa(han, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(han, GRIS_2, 0);
+    lv_obj_set_style_radius(han, LV_RADIUS_CIRCLE, 0);
+
+    texto_en(sheet, f_tarj_tit, "Calendario", U(56), U(46), TINTA);
+    texto_en(sheet, f_texto, "Tamaño del widget", U(56), U(94), GRIS);
+
+    const char *nombres[3] = {"Pequeño", "Mediano", "Grande"};
+    const char *tamanos[3] = {"2 × 2", "4 × 2", "4 × 4"};
+    for (int i = 0; i < 3; i++) {
+        int x = 56 + i * 328;
+        lv_obj_t *c = caja_clic(sheet);
+        lv_obj_set_pos(c, U(x), U(144));
+        lv_obj_set_size(c, U(300), U(156));
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(c, i == cal_variante ? TINTA : NUBE, 0);
+        lv_obj_set_style_bg_color(c, i == cal_variante ? TINTA_2 : PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_radius(c, U(26), 0);
+        pulsable(c, cal_variante_cb, (void *)(intptr_t)i);
+        texto_en(c, f_titulo2, nombres[i], U(24), U(20), i == cal_variante ? BLANCO : TINTA);
+        texto_en(c, f_app, tamanos[i], U(24), U(68), i == cal_variante ? lv_color_hex(0xC8C8C8) : GRIS);
+        if (i == cal_variante) {
+            lv_obj_t *ck = texto_en(c, f_app, "✓", 0, U(20), BLANCO);
+            lv_obj_align(ck, LV_ALIGN_TOP_RIGHT, -U(24), U(20));
+        }
+    }
+
+    texto_en(sheet, f_texto, "El cambio se guarda al instante.", U(56), U(330), GRIS_2);
+    lv_obj_t *ok = caja_clic(sheet);
+    lv_obj_set_pos(ok, U(780), U(336));
+    lv_obj_set_size(ok, U(236), U(64));
+    lv_obj_set_style_bg_opa(ok, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ok, TINTA, 0);
+    lv_obj_set_style_radius(ok, LV_RADIUS_CIRCLE, 0);
+    pulsable(ok, cal_editar_listo_cb, NULL);
+    lv_obj_t *ol = texto(ok, f_app, "Listo");
+    lv_obj_set_style_text_color(ol, BLANCO, 0);
+    lv_obj_center(ol);
+}
+
+static void cal_editar_cerrar(void) {
+    if (!cal_editar) return;
+    lv_obj_delete(cal_editar);
+    cal_editar = NULL;
+    kp_limpiar();
+}
+
+static void cal_organizar_abrir(void) {
+    if (cal_editar || cal_dialogo || cal_app) return;
+    cal_editar = caja_clic(lv_layer_top());
+    lv_obj_set_size(cal_editar, W, H);
+    lv_obj_set_style_bg_opa(cal_editar, LV_OPA_TRANSP, 0);
+    cal_editar_dibujar();
+    kp_limpiar();
+}
+
+/* ------------------------------------------------------------------ */
 /* Inicio tipo tableta: páginas, gestos y cajón de apps                */
 /* ------------------------------------------------------------------ */
 
@@ -877,10 +1677,14 @@ static void al_abrir_panel_cb(lv_event_t *e) { (void)e; lino_mostrar_panel(); }
 static void al_abrir_ajustes_cb(lv_event_t *e) { (void)e; lino_abrir_ajustes(); }
 static void al_abrir_acerca_cb(lv_event_t *e) { (void)e; lino_abrir_acerca(); }
 static void al_abrir_cajon_cb(lv_event_t *e) { (void)e; lino_mostrar_cajon(); }
-static void al_calendario_cb(lv_event_t *e) { (void)e; avisar("Calendario: próxima fase"); }
+static void al_calendario_cb(lv_event_t *e) { (void)e; cal_app_abrir(); }
 static void al_notas_cb(lv_event_t *e) { (void)e; avisar("Notas: próxima fase"); }
 static void al_calculadora_cb(lv_event_t *e) { (void)e; avisar("Calculadora: próxima fase"); }
-static void al_organizar_cb(lv_event_t *e) { (void)e; avisar("Organizar: próxima fase"); }
+static void al_organizar_cb(lv_event_t *e) {
+    (void)e;
+    if (pagina_actual == 1) cal_organizar_abrir();
+    else avisar("Aún no hay widgets en Inicio");
+}
 
 static lv_obj_t *texto_centrado(lv_obj_t *p, const lv_font_t *f, const char *t, int y, lv_color_t c) {
     lv_obj_t *l = texto_en(p, f, t, U(100), y, c);
@@ -992,40 +1796,7 @@ static void construir_pagina_inicio(lv_obj_t *p) {
 
 static void construir_pagina_agenda(lv_obj_t *p) {
     texto_en(p, f_pag_tit, "Agenda", U(52), U(92), TINTA);
-
-    lv_obj_t *card = caja(p);
-    lv_obj_set_pos(card, U(48), U(186));
-    lv_obj_set_size(card, U(976), U(976));
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(card, BLANCO, 0);
-    lv_obj_set_style_border_width(card, U(2), 0);
-    lv_obj_set_style_border_color(card, LINEA, 0);
-    lv_obj_set_style_radius(card, U(34), 0);
-
-    lv_obj_t *cir = caja(p);
-    lv_obj_set_size(cir, U(160), U(160));
-    lv_obj_set_pos(cir, W / 2 - U(80), U(486));
-    lv_obj_set_style_bg_opa(cir, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(cir, NUBE, 0);
-    lv_obj_set_style_radius(cir, LV_RADIUS_CIRCLE, 0);
-    lv_obj_t *ic = imagen(cir, &li_calendar, TINTA);
-    lv_image_set_scale(ic, 280);
-    lv_obj_center(ic);
-
-    texto_centrado(p, f_tarj_tit, "Calendario", U(682), TINTA);
-    texto_centrado(p, f_cuerpo, "Calendario y agenda, con tamaños 2×2, 4×2 y 4×4.", U(738), GRIS);
-
-    lv_obj_t *pill = caja(p);
-    lv_obj_set_size(pill, U(270), U(56));
-    lv_obj_set_pos(pill, W / 2 - U(135), U(812));
-    lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(pill, NUBE, 0);
-    lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
-    lv_obj_t *ptxt = texto(pill, f_micro, "PRÓXIMAMENTE");
-    lv_obj_set_style_text_color(ptxt, GRIS, 0);
-    lv_obj_center(ptxt);
-
-    texto_centrado(p, f_texto, "Mientras tanto, toca Apps para abrir Ajustes o Bible Study Hub.", U(1036), GRIS_2);
+    calendario_widget_crear(p);
 }
 
 /* Registro mínimo de apps (Fase 1). El cajón se dibuja a partir de esta tabla. */
@@ -1040,8 +1811,10 @@ static void app_ajustes(void) { lino_abrir_ajustes(); }
 static void app_acerca(void) { lino_abrir_acerca(); }
 static void app_biblia(void) { lino_cerrar_cajon(); al_abrir_biblia(NULL); }
 static void app_kindle(void) { lino_cerrar_cajon(); al_salir_kindle(NULL); }
+static void app_calendario(void) { lino_cerrar_cajon(); cal_app_abrir(); }
 
 static LinoAppReg APPS[] = {
+    {"LINO", "Calendario", &li_calendar, app_calendario},
     {"LINO", "Ajustes", &li_settings, app_ajustes},
     {"LINO", "Acerca de", &li_info, app_acerca},
     {"ACCESOS", "Bible Study Hub", &li_book, app_biblia},
@@ -1229,6 +2002,7 @@ static void construir_inicio(void) {
     puntos[0] = puntos[1] = NULL; lbl_ayuda_pagina = NULL; cajon = NULL;
     cajon_lista = NULL; cajon_chips[0] = cajon_chips[1] = cajon_chips[2] = NULL;
     cajon_filtro = 0;
+    cal_widget = NULL;
     pagina_actual = 0;
 
     raiz = caja(lv_screen_active());
@@ -1415,6 +2189,8 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
         estado_leer();
     }
     notis_leer();
+    lino_datos_iniciar();
+    calendario_iniciar_estado();
     cargar_fuentes();
     lv_obj_t *scr = lv_screen_active();
     lv_obj_remove_style_all(scr);

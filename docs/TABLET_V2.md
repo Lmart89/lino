@@ -322,16 +322,47 @@ Capturas reales del PW3: [`24_fase1_pw3_inicio.png`](capturas/24_fase1_pw3_inici
 [`28_fase1_pw3_ajustes.png`](capturas/28_fase1_pw3_ajustes.png),
 [`29_fase1_pw3_panel_brillo.png`](capturas/29_fase1_pw3_panel_brillo.png).
 
-### Fase 2 — Vertical completa: Calendario
+### Fase 2 — Vertical completa: Calendario (implementada; lista para verificación en PW3)
 
-- `lino_datos.c`, almacenamiento y lectura de eventos.
-- App Calendario: mes, día seleccionado, lista de eventos, alta/baja con diálogo y teclado
-  (primera versión puede usar un teclado mínimo para título/hora).
-- Widget Calendario con variantes 2×2, 4×2 y 4×4; modo Organizar y persistencia del tamaño.
+- **Datos** (`lino_datos.c/.h`): eventos en `/mnt/us/lino/data/calendario.tsv`
+  (`fecha<TAB>hora<TAB>título<TAB>nota`, una línea por evento), carga tolerante, orden por
+  fecha/hora y escritura temporal + rename. La variante del widget se guarda en
+  `/mnt/us/lino/config/inicio.tsv`. Para pruebas de escritorio se pueden redirigir con
+  `LINO_CALENDARIO` y `LINO_INICIO`.
+- **App Calendario:** pantalla completa con cabecera, mes anterior/siguiente, **Hoy**, rejilla
+  mensual de 7 columnas (soporta 5 o 6 filas), selección de día, agenda del día, alta y baja
+  de eventos. La agenda muestra hasta tres eventos con botón ×; si hay más indica «+N eventos
+  más».
+- **Diálogo Nuevo evento:** fecha seleccionada, campo de título con teclado en pantalla LVGL
+  (estilo monocromo, Montserrat 28 para los símbolos del teclado), hora con −30/+30 en pasos
+  de media hora, **Guardar** y cancelar. Valida título no vacío y guarda en el día elegido.
+- **Widget Calendario en Agenda:**
+  - **Grande 4×4 (por defecto):** mes con cabecera y flechas + **agenda lateral** del día
+    seleccionado, como en la imagen de referencia; botón **+ Agregar evento**.
+  - **Mediano 4×2:** tira de la semana (lunes a domingo, con días de meses vecinos) y agenda
+    del día seleccionado; botón **+ Agregar**.
+  - **Pequeño 2×2:** fecha grande, día de la semana y el primer evento del día; al tocarlo abre
+    la app Calendario.
+  - Los días con eventos llevan punto, el día seleccionado va en círculo negro, las flechas
+    cambian de mes y **Hoy** vuelve a la fecha actual. El registro de apps incluye ahora
+    **Calendario**.
+- **Organizar:** desde Agenda, el botón del pie abre una hoja inferior con **Pequeño 2×2**,
+  **Mediano 4×2** y **Grande 4×4**; al elegir se redibuja el widget y se guarda al instante.
+  Desde Inicio, Organizar avisa de que aún no hay widgets allí.
+- **Interpretación de la referencia:** la agenda lateral del Calendario de la imagen se
+  incorporó al widget grande; la app usa la agenda bajo la rejilla por ser retrato 1072×1448.
 
-**Prueba:** crear un evento, verlo en el widget, cambiar su tamaño y recuperar ambos tras
-reiniciar. Es el prototipo que demuestra que “cada widget/app es una mini-app” funciona de
-verdad. Es la siguiente implementación recomendada después de Fase 1.
+**Prueba de escritorio:** crear «Estudio bíblico» a las 09:30 para el 22 dic 2026, verlo en la
+app y en el widget grande, cambiar a Mediano y Pequeño desde Organizar y comprobar los
+archivos `calendario.tsv` e `inicio.tsv`. Falta repetir el flujo completo en el PW3.
+
+Capturas del arnés: [`30_fase2_calendario_app.png`](capturas/30_fase2_calendario_app.png),
+[`31_fase2_nuevo_evento.png`](capturas/31_fase2_nuevo_evento.png),
+[`32_fase2_evento.png`](capturas/32_fase2_evento.png),
+[`33_fase2_widget_grande.png`](capturas/33_fase2_widget_grande.png),
+[`34_fase2_widget_mediano.png`](capturas/34_fase2_widget_mediano.png),
+[`35_fase2_widget_pequeno.png`](capturas/35_fase2_widget_pequeno.png),
+[`36_fase2_organizar.png`](capturas/36_fase2_organizar.png).
 
 ### Fase 3 — Notas
 
