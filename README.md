@@ -16,10 +16,12 @@ ajustes rápidos.
   siempre visible; una zona central despejada; y un **dock inferior con hasta cinco accesos
   directos**.
 - **Accesos directos editables:** por defecto, Bible Study Hub, Folio Text Editor, Documentos
-  del Kindle y Calendario. Mantén pulsado un icono para abrir su menú contextual: acción
-  dinámica de la app, **Quitar**, **Mover**, **Reasignar** y **Cancelar**. Al quitar uno, los
-  restantes se recentran horizontalmente. La lista se guarda en
-  `/mnt/us/lino/config/accesos.tsv` (sin archivo se usan los cuatro accesos iniciales).
+  del Kindle y Calendario. Mantén pulsado un icono para abrir su **menú contextual flotante**:
+  una tarjeta junto al icono, por encima del dock, con acción dinámica de la app, **Quitar**,
+  **Mover**, **Reasignar** y **Cancelar**. Ya no es una hoja deslizable desde abajo. Tocar
+  fuera de la tarjeta también la cierra. Al quitar uno, los restantes se recentran
+  horizontalmente. La lista se guarda en `/mnt/us/lino/config/accesos.tsv` (sin archivo se
+  usan los cuatro accesos iniciales).
 - **Dock ampliado y pie limpio:** los iconos del dock miden ahora 124 px (un 20 % más que
   104 px) y su glifo se escala un 20 %; la fila se reparte a lo ancho del pie. Los dos puntos
   del indicador de página se colocan **encima de los iconos** en Inicio. En Inicio ya no hay
@@ -190,7 +192,7 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.3**: 1.005.056 bytes, md5 `933a57b1cf761d6d5459252fd2d9ba69`.
+Build actual **Lino 0.3**: 1.005.472 bytes, md5 `ec522e0f75049bf79f0012c977723521`.
 Supervisor `lino.sh`: md5 `95b87170418035f8e1224876f1f0af5d`; escáner de fondos
 `lino_fondos.py`: md5 `75364ba352715e2b3392e655e449d267`; escáner de lanzadores
 `lino_lanzadores.py`: md5 `a3974aa1e2d2992d7f5fd92646253bda`.
@@ -237,6 +239,15 @@ quedó ningún evento de prueba. Lino siguió vivo tras cerrar.
 actual de Bible Study Hub (hexágono, libro y cruz) y el de Folio Text Editor (cuaderno con F y
 pluma) en el dock; el arnés comprobó también la hoja **Reasignar** con ambos iconos. Las
 capturas están en `docs/capturas/71_fase8_pw3_dock_iconos_apps.png` y `72`/`73` del arnés.
+
+**Menú flotante del dock — verificado el 22 de diciembre de 2026** (build de 1.005.472 bytes,
+md5 `ec522e0f75049bf79f0012c977723521`): al mantener pulsado Bible Study Hub en el PW3 se abre
+una tarjeta blanca con borde y sombra, junto al icono y por encima del dock; conserva las cinco
+acciones (Continuar lectura, Quitar, Mover, Reasignar, Cancelar), con los submenús también en
+tarjeta flotante. Un toque fuera (probado en 900,300) la cierra sin actuar sobre el fondo. El
+arnés comprobó además que tocar fuera cierra, que los botones internos no cierran por burbujeo
+y que Mover/Reasignar/Quitar siguen funcionando. Capturas: `74_fase9_pw3_menu_dock_flotante.png`
+… `79_fase9_host_menu_dock_cerrado.png`.
 
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la

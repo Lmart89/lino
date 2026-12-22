@@ -29,23 +29,28 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
   **Iconos:** Bible Study Hub usa el logotipo actual de la app (hexágono con libro y cruz) y
   Folio Text Editor el suyo (cuaderno con F y pluma), tomados de sus SVG actuales
   (`iconos/lino/biblia.svg` → `li_biblia`, e `iconos/lino/folio.svg` → `li_folio`, rasterizados
-  a 56×56 A8 y mostrados al 120 % en el azulejo). La hoja **Reasignar** usa los mismos iconos.
+  a 56×56 A8 y mostrados al 120 % en el azulejo). La tarjeta **Reasignar** usa los mismos iconos.
   Documentos del Kindle conserva `li_documentos`, Calendario `li_calendar` y Ajustes/Acerca sus
   iconos propios; el icono genérico `li_book` sigue siendo el de la tarjeta Continuar.
   El indicador de dos puntos se dibuja **encima de los iconos**. En Inicio están ocultos el
   texto «Organizar», la versión de Lino y la ayuda «Desliza arriba…»; el pie queda limpio
   (solo la píldora del sistema).
-- **Editar accesos directos:** mantener pulsado (unos 400 ms) un icono del dock abre una hoja
-  inferior con:
+- **Editar accesos directos:** mantener pulsado (unos 400 ms) un icono del dock abre una
+  **tarjeta flotante junto al icono**, por encima del dock (fondo blanco, borde negro, esquinas
+  redondeadas y sombra; no es una hoja inferior ni se desliza desde abajo). Contiene:
   - una **acción dinámica** propia de la app (por ejemplo «Continuar lectura» en Bible Study
     Hub, «Abrir editor» en Folio, «Nuevo evento de hoy» en Calendario);
   - **Quitar** (elimina el acceso y los demás se recentran horizontalmente);
   - **Mover** (submenú para intercambiarlo con el vecino de la izquierda o derecha);
   - **Reasignar** (selector de app: Bible Study Hub, Folio Text Editor, Documentos del Kindle,
     Calendario, Ajustes o Acerca de Lino; si la app ya está en otro lugar, intercambian);
-  - **Cancelar** (cierra el menú sin modificar nada).
-  El orden y los accesos se guardan al instante en `/mnt/us/lino/config/accesos.tsv`. Si el
-  archivo no existe se cargan los cuatro accesos iniciales; si existe vacío, el dock queda vacío.
+  - **Cancelar** (cierra la tarjeta sin modificar nada).
+  También se cierra al **tocar fuera de la tarjeta**: la capa transparente a pantalla completa
+  que la contiene atiende el toque exterior, sin activar el icono que haya debajo. Los
+  submenús Mover y Reasignar se dibujan en la misma tarjeta flotante; Reasignar es más ancha
+  (900 px) para sus dos columnas. El orden y los accesos se guardan al instante en
+  `/mnt/us/lino/config/accesos.tsv`. Si el archivo no existe se cargan los cuatro accesos
+  iniciales; si existe vacío, el dock queda vacío.
 - **Página 1 — Agenda:** widget de Calendario redimensionable (2×2, 4×2 o 4×4) con eventos
   reales. Se llega deslizando de derecha a izquierda sobre una zona libre de la página; a la
   inversa se vuelve a Inicio. Conserva al pie la ayuda contextual, **Organizar** (abre la hoja
@@ -251,7 +256,7 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(1.005.056 bytes, aproximadamente 982 KB, con la configuración actual), `salida/lino/lino.sh`,
+(1.005.472 bytes, aproximadamente 982 KB, con la configuración actual), `salida/lino/lino.sh`,
 `salida/lino/lino_lanzadores.py`, `salida/lino/lino_fondos.py`, `salida/lino/Inter-*.ttf` y
 `salida/documents/Lino.sh`.
 El escáner necesita Python 3 con Pillow en el Kindle (el PW3 lo tiene en `/usr/bin/python3`).
@@ -399,6 +404,18 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   cuaderno de Folio en el dock. Capturas `71_fase8_pw3_dock_iconos_apps.png`,
   `72_fase8_host_dock_iconos_apps.png` y `73_fase8_host_reasignar_iconos_apps.png`.
 
+- **Menú contextual flotante del dock (22 dic 2026):** build de **1.005.472 bytes**, md5
+  `ec522e0f75049bf79f0012c977723521`. El menú de pulsación larga deja de ser una hoja inferior:
+  se dibuja como tarjeta flotante (640 px de ancho; 900 en Reasignar) alineada junto al icono
+  pulsado y justo encima del dock, con sombra y borde. Altura adaptativa según las acciones
+  disponibles. Un evento `CLICKED` en la capa de fondo cierra la tarjeta solo si el objetivo
+  es el propio fondo; pulsar un botón interior no la cierra. **Arnés:** tocar en 60,360 cerró
+  el menú (la etiqueta Mover desapareció); se reabrió y se completaron Mover, Reasignar,
+  Quitar y Cancelar sin regresiones. **PW3:** pulsación larga real en Bible Study Hub abrió
+  la tarjeta flotante con sus cinco acciones; toque real fuera (900,300) la cerró y devolvió
+  el Inicio con el fondo amanecer. Capturas `74_fase9_pw3_menu_dock_flotante.png` …
+  `79_fase9_host_menu_dock_cerrado.png`.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
@@ -406,7 +423,8 @@ Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel
 arnés `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png` y las del PW3
 `60_fase6_pw3_inicio_limpio.png` … `65_fase6_pw3_inicio_geometria.png`, y
 `66_fase7_pw3_teclado_evento.png` … `70_fase7_host_teclado_escrito.png` y las del dock de apps
-`71_fase8_pw3_dock_iconos_apps.png` … `73_fase8_host_reasignar_iconos_apps.png`; capturas del arnés de
+`71_fase8_pw3_dock_iconos_apps.png` … `73_fase8_host_reasignar_iconos_apps.png`, las del menú
+flotante `74_fase9_pw3_menu_dock_flotante.png` … `79_fase9_host_menu_dock_cerrado.png`; capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.

@@ -1913,6 +1913,8 @@ static const LinoAcceso ACCESOS[] = {
 
 static lv_obj_t *dock_cont, *dock_menu;
 static int dock_menu_indice, dock_menu_modo;
+static int dock_cx[LINO_MAX_ACCESOS];
+static int dock_menu_ancho;
 static uint32_t dock_largo_tick;
 
 static const LinoAcceso *acceso_por_id(const char *id) {
@@ -1970,8 +1972,10 @@ static void dock_redibujar(void) {
     int total = n * tile + (n - 1) * gap;
     int start = (W - total) / 2;
     int y = U(200);
+    memset(dock_cx, 0, sizeof dock_cx);
     for (int i = 0; i < n; i++) {
         int cx = start + i * (tile + gap) + tile / 2;
+        dock_cx[ids[i]] = cx;
         lv_obj_t *c = caja_clic(dock_cont);
         lv_obj_set_pos(c, cx - tile / 2, y);
         lv_obj_set_size(c, tile, tile);
@@ -2004,10 +2008,17 @@ static void dock_menu_cerrar(void) {
     kp_limpiar();
 }
 
+static void dock_menu_fondo_cb(lv_event_t *e) {
+    /* El fondo transparente de la capa es lo que recibe el toque fuera de la
+       tarjeta. Si el evento viene de un botón hijo, no cerramos aquí. */
+    if (lv_event_get_target(e) != dock_menu) return;
+    dock_menu_cerrar();
+}
+
 static void dock_fila(lv_obj_t *p, int y, const char *txt, lv_event_cb_t cb, int op) {
     lv_obj_t *c = caja_clic(p);
-    lv_obj_set_pos(c, U(48), y);
-    lv_obj_set_size(c, U(976), U(72));
+    lv_obj_set_pos(c, U(24), y);
+    lv_obj_set_size(c, dock_menu_ancho - U(48), U(72));
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(c, NUBE, 0);
     lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
@@ -2063,21 +2074,33 @@ static void dock_menu_dibujar(void) {
     const LinoAcceso *a = acceso_por_id(lino_acceso_id(dock_menu_indice));
     if (!a) { dock_menu_modo = 0; }
 
+    int filas = 4;
+    if (dock_menu_modo == 0) {
+        if (a && a->dinamico && a->accion_dinamica) filas++;
+    } else if (dock_menu_modo == 1) {
+        filas = 1 + (dock_menu_indice > 0 ? 1 : 0) +
+                (dock_menu_indice + 1 < lino_accesos_total() ? 1 : 0);
+    }
+    int ancho = dock_menu_modo == 2 ? U(900) : U(640);
+    int alto = dock_menu_modo == 2 ? U(504) : U(134) + filas * U(82);
+    dock_menu_ancho = ancho;
+    int x = dock_cx[dock_menu_indice] - ancho / 2;
+    if (x < U(24)) x = U(24);
+    if (x + ancho > W - U(24)) x = W - ancho - U(24);
+    int y = U(1180) - alto;
+
     lv_obj_t *sheet = caja(dock_menu);
-    lv_obj_set_pos(sheet, 0, H - U(588));
-    lv_obj_set_size(sheet, W, U(588));
+    lv_obj_set_pos(sheet, x, y);
+    lv_obj_set_size(sheet, ancho, alto);
     lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(sheet, BLANCO, 0);
     lv_obj_set_style_border_width(sheet, U(2), 0);
-    lv_obj_set_style_border_color(sheet, LINEA, 0);
+    lv_obj_set_style_border_color(sheet, TINTA, 0);
     lv_obj_set_style_radius(sheet, U(34), 0);
-
-    lv_obj_t *han = caja(sheet);
-    lv_obj_set_pos(han, W / 2 - U(60), U(16));
-    lv_obj_set_size(han, U(120), U(8));
-    lv_obj_set_style_bg_opa(han, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(han, GRIS_2, 0);
-    lv_obj_set_style_radius(han, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_shadow_width(sheet, U(22), 0);
+    lv_obj_set_style_shadow_color(sheet, TINTA, 0);
+    lv_obj_set_style_shadow_opa(sheet, LV_OPA_20, 0);
+    lv_obj_set_style_shadow_offset_y(sheet, U(8), 0);
 
     if (dock_menu_modo == 0) {
         texto_en(sheet, f_tarj_tit, a ? a->nombre : "Acceso", U(56), U(34), TINTA);
@@ -2110,26 +2133,28 @@ static void dock_menu_dibujar(void) {
     } else {
         texto_en(sheet, f_tarj_tit, "Reasignar acceso", U(56), U(34), TINTA);
         texto_en(sheet, f_micro, "ELIGE UNA APLICACIÓN PARA ESTE LUGAR", U(56), U(82), GRIS_2);
+        int margen = U(24), hueco = U(16);
+        int colw = (ancho - 2 * margen - hueco) / 2;
         for (int i = 0; i < N_ACCESOS; i++) {
             int col = i % 2, row = i / 2;
-            int x = col == 0 ? 48 : 556;
-            int y = 108 + row * 94;
+            int x = margen + col * (colw + hueco);
+            int y = U(116) + row * U(94);
             lv_obj_t *c = caja_clic(sheet);
-            lv_obj_set_pos(c, U(x), U(y));
-            lv_obj_set_size(c, U(468), U(84));
+            lv_obj_set_pos(c, x, y);
+            lv_obj_set_size(c, colw, U(84));
             lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
             lv_obj_set_style_bg_color(c, i == dock_menu_indice ? PULSO : NUBE, 0);
             lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
             lv_obj_set_style_radius(c, U(22), 0);
             pulsable(c, dock_menu_elige_cb, (void *)(intptr_t)i);
             lv_obj_t *ic = imagen(c, ACCESOS[i].icono, TINTA);
-            lv_obj_set_pos(ic, U(16), U(14));
-            lv_obj_t *l = texto_en(c, f_app, ACCESOS[i].nombre, U(86), U(25), TINTA);
-            lv_obj_set_width(l, U(350));
+            lv_obj_set_pos(ic, U(14), U(14));
+            lv_obj_t *l = texto_en(c, f_app, ACCESOS[i].nombre, U(82), U(25), TINTA);
+            lv_obj_set_width(l, colw - U(94));
             lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
             lv_obj_set_height(l, lv_font_get_line_height(f_app));
         }
-        dock_fila(sheet, U(470), "Cancelar", dock_menu_accion_cb, 5);
+        dock_fila(sheet, U(404), "Cancelar", dock_menu_accion_cb, 5);
     }
 }
 
@@ -2141,6 +2166,7 @@ static void dock_menu_abrir(int indice) {
     dock_menu = caja_clic(lv_layer_top());
     lv_obj_set_size(dock_menu, W, H);
     lv_obj_set_style_bg_opa(dock_menu, LV_OPA_TRANSP, 0);
+    lv_obj_add_event_cb(dock_menu, dock_menu_fondo_cb, LV_EVENT_CLICKED, NULL);
     dock_menu_dibujar();
     kp_limpiar();
 }

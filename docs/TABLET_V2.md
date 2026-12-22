@@ -63,13 +63,16 @@ ya en el PW3, es una pantalla tipo tableta con:
 - **sin textos al pie en Inicio**: ya no aparecen «Organizar», la versión `Lino 0.3` ni la
   ayuda «Desliza arriba…». Agenda mantiene ayuda, Organizar y versión para su widget.
 
-**Edición de accesos.** Mantener pulsado un icono del dock (≈400 ms) abre una hoja inferior con
-una acción dinámica propia de la app y las opciones **Quitar**, **Mover**, **Reasignar** y
-**Cancelar**. «Mover» abre un submenú para intercambiar con el vecino izquierdo/derecho;
-«Reasignar» permite elegir entre Bible Study Hub, Folio Text Editor, Documentos del Kindle,
-Calendario, Ajustes y Acerca de Lino (si ya estaba en el dock, intercambian posiciones).
-«Cancelar» no modifica nada. Al quitar un icono los demás se recentran. El estado se guarda en
-`/mnt/us/lino/config/accesos.tsv`; el máximo es cinco.
+**Edición de accesos.** Mantener pulsado un icono del dock (≈400 ms) abre una **tarjeta
+flotante junto al icono**, por encima del dock —no una hoja deslizable desde abajo—, con una
+acción dinámica propia de la app y las opciones **Quitar**, **Mover**, **Reasignar** y
+**Cancelar**. La tarjeta es blanca, con borde negro, esquinas redondeadas y sombra; se ancla
+horizontalmente al icono sin salirse de los márgenes. «Mover» abre un submenú para intercambiar
+con el vecino izquierdo/derecho; «Reasignar» permite elegir entre Bible Study Hub, Folio Text
+Editor, Documentos del Kindle, Calendario, Ajustes y Acerca de Lino (si ya estaba en el dock,
+intercambian posiciones). «Cancelar» y **tocar fuera de la tarjeta** cierran el menú sin
+modificar nada; el toque exterior no activa el icono que haya debajo. Al quitar un icono los
+demás se recentran. El estado se guarda en `/mnt/us/lino/config/accesos.tsv`; el máximo es cinco.
 
 **Gestos.** Deslizar a izquierda/derecha cambia de página. **Deslizar hacia arriba desde la
 zona inferior** (incluido el pie) abre el cajón de aplicaciones. Tocar o deslizar hacia abajo
@@ -511,6 +514,21 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
   `71_fase8_pw3_dock_iconos_apps.png`, `72_fase8_host_dock_iconos_apps.png`,
   `73_fase8_host_reasignar_iconos_apps.png`. Build de 1.005.056 bytes, md5
   `933a57b1cf761d6d5459252fd2d9ba69`.
+
+### Menú contextual flotante del dock (aplicado el 22 dic 2026)
+
+- La pulsación larga sobre un icono ya no despliega una hoja inferior: abre una **tarjeta
+  flotante** por encima del dock, junto al icono pulsado, con borde y sombra. El ancho es 640 px
+  (900 px en Reasignar) y la altura se adapta a sus filas; incluye las mismas opciones que
+  antes: acción dinámica, Quitar, Mover, Reasignar y Cancelar.
+- **Tocar fuera la cierra.** La capa transparente a pantalla completa atiende el toque exterior
+  y destruye la tarjeta; si el clic viene de un botón interior no se cierra. El interior de la
+  tarjeta no deja pasar la pulsación al Inicio.
+- **Verificado:** arnés (toque fuera en 60,360 cerró y desapareció Mover; se reabrió y se
+  completaron Mover, Reasignar, Quitar y Cancelar) y PW3 (pulsación larga real en Bible Study
+  Hub, tarjeta visible; toque real en 900,300 la cerró y volvió el Inicio). Capturas
+  `74_fase9_pw3_menu_dock_flotante.png` … `79_fase9_host_menu_dock_cerrado.png`. Build de
+  1.005.472 bytes, md5 `ec522e0f75049bf79f0012c977723521`.
 
 ### Teclado general de BSH-LVGL (aplicado el 22 dic 2026)
 
