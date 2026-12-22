@@ -24,17 +24,20 @@ restaurar() {
 }
 trap 'restaurar' 0
 
-lipc-set-prop com.lab126.pillow disableEnablePillow disable 2>/dev/null
-lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId": "default_status_bar", "function": "nativeBridge.hideMe();"}' 2>/dev/null
-lipc-set-prop com.lab126.blanket unload splash 2>/dev/null
-lipc-set-prop com.lab126.blanket unload screensaver 2>/dev/null
-lipc-set-prop com.lab126.powerd preventScreenSaver 0 2>/dev/null
-if pidof awesome >/dev/null 2>&1; then
-    killall -STOP awesome 2>/dev/null
-    if pidof JunoStatusBarDriver >/dev/null 2>&1; then
-        killall -STOP JunoStatusBarDriver 2>/dev/null
+pausar_interfaz() {
+    lipc-set-prop com.lab126.pillow disableEnablePillow disable 2>/dev/null
+    lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId": "default_status_bar", "function": "nativeBridge.hideMe();"}' 2>/dev/null
+    lipc-set-prop com.lab126.blanket unload splash 2>/dev/null
+    lipc-set-prop com.lab126.blanket unload screensaver 2>/dev/null
+    lipc-set-prop com.lab126.powerd preventScreenSaver 0 2>/dev/null
+    if pidof awesome >/dev/null 2>&1; then
+        killall -STOP awesome 2>/dev/null
+        if pidof JunoStatusBarDriver >/dev/null 2>&1; then
+            killall -STOP JunoStatusBarDriver 2>/dev/null
+        fi
     fi
-fi
+}
+pausar_interfaz
 usleep 400000 2>/dev/null || sleep 1
 
 # Hora local (musl no lee /etc/localtime)
@@ -42,9 +45,9 @@ TZ=$(date +%z | awk '{s=substr($0,1,1); printf "LOC%s%d:%s", (s=="-"?"+":"-"), s
 export TZ
 
 while :; do
-    # La app que acaba de salir pudo reanudar awesome/Juno en su limpieza.
-    killall -STOP awesome 2>/dev/null
-    killall -STOP JunoStatusBarDriver 2>/dev/null
+    # La app que acaba de salir (BSH, Folio/KOReader, …) pudo reanudar awesome,
+    # Juno o pillow en su limpieza: se vuelve a pausar la interfaz de Amazon.
+    pausar_interfaz
     echo "--- $(date) ---" >>"${LOG}"
     "${DIR}/lino" >>"${LOG}" 2>&1
     rc=$?
@@ -60,9 +63,17 @@ while :; do
             ( cd "${BSH_DIR}" && ./bshlvgl >>"${BSH_DIR}/bshlvgl.log" 2>&1 )
             echo "app salida: $?" >>"${LOG}"
             ;;
+        folio)
+            # Folio Text Editor es un plugin de KOReader. Su lanzador se ocupa
+            # de sus propias pausas y fuentes; al terminar, el bucle vuelve a
+            # pausar Amazon y relanza Lino.
+            ( cd /mnt/us/folio-text-editor && ./start.sh --kual --asap >>"${DIR}/logs/folio.log" 2>&1 )
+            echo "app salida: $?" >>"${LOG}"
+            ;;
         *)
             echo "app desconocida; se vuelve a Lino" >>"${LOG}"
             ;;
     esac
+    usleep 200000 2>/dev/null || sleep 1
 done
 exit 0

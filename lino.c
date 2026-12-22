@@ -187,17 +187,21 @@ static void avisar(const char *txt) {
 /* Estado del sistema (batería, Wi-Fi, luz)                            */
 /* ------------------------------------------------------------------ */
 
-static int est_wifi = -1, est_bat = -1, est_cargando = 0, est_brillo = 2;
+static int est_wifi = -1, est_bat = -1, est_cargando = 0, est_brillo = 12;
+static int brillo_anterior = 12;
 
-static const int BRILLO_VAL[] = {0, 6, 12, 18, 24};
-static const char *BRILLO_LBL[] = {"Apagada", "Baja", "Media", "Alta", "Máxima"};
+/* flIntensity del Kindle va de 0 a 24: el panel ofrece todos los valores. */
+static const char *brillo_texto(int v) {
+    if (v <= 0) return "Apagada";
+    if (v <= 5) return "Muy baja";
+    if (v <= 10) return "Baja";
+    if (v <= 15) return "Media";
+    if (v <= 20) return "Alta";
+    return "Máxima";
+}
 
-static int brillo_a_nivel(int v) {
-    if (v <= 0) return 0;
-    if (v <= 8) return 1;
-    if (v <= 14) return 2;
-    if (v <= 20) return 3;
-    return 4;
+static void brillo_etiqueta(char *b, size_t n, int v) {
+    snprintf(b, n, "%d/24 · %s", v, brillo_texto(v));
 }
 
 static void estado_leer(void) {
@@ -213,19 +217,24 @@ static void estado_leer(void) {
         if (w[0]) est_wifi = strcmp(w, "CONNECTED") == 0;
         if (bat >= 0) est_bat = bat;
         est_cargando = carg;
-        if (fl >= 0) est_brillo = brillo_a_nivel(fl);
+        if (fl >= 0) {
+            if (fl > 24) fl = 24;
+            est_brillo = fl;
+            if (fl > 0) brillo_anterior = fl;
+        }
     }
     pclose(p);
 }
 
 static void aplicar_brillo(int nivel) {
     if (nivel < 0) nivel = 0;
-    if (nivel > 4) nivel = 4;
+    if (nivel > 24) nivel = 24;
     est_brillo = nivel;
+    if (nivel > 0) brillo_anterior = nivel;
     if (!es_demo) {
         char cmd[128];
         snprintf(cmd, sizeof cmd, "lipc-set-prop com.lab126.powerd flIntensity %d >/dev/null 2>&1",
-                 BRILLO_VAL[nivel]);
+                 nivel);
         system(cmd);
     }
 }
@@ -394,12 +403,14 @@ static void panel_actualizar(void) {
     }
     if (p_luz) {
         tile_estilo(p_luz, p_luz_ico, p_luz_t, p_luz_s, est_brillo > 0);
-        lv_label_set_text(p_luz_s, BRILLO_LBL[est_brillo]);
+        char bl[48];
+        brillo_etiqueta(bl, sizeof bl, est_brillo);
+        lv_label_set_text(p_luz_s, bl);
     }
     if (p_slider) {
         if (lv_slider_get_value(p_slider) != est_brillo)
             lv_slider_set_value(p_slider, est_brillo, LV_ANIM_OFF);
-        snprintf(b, sizeof b, "%s  ·  %d/4", BRILLO_LBL[est_brillo], est_brillo);
+        brillo_etiqueta(b, sizeof b, est_brillo);
         lv_label_set_text(p_brillo_lbl, b);
     }
     estado_pintar();
@@ -423,7 +434,8 @@ static void al_wifi(lv_event_t *e) {
 
 static void al_brillo_tile(lv_event_t *e) {
     (void)e;
-    aplicar_brillo((est_brillo + 1) % 5);
+    if (est_brillo == 0) aplicar_brillo(brillo_anterior > 0 ? brillo_anterior : 12);
+    else aplicar_brillo(0);
     panel_actualizar();
 }
 
@@ -464,10 +476,12 @@ static void slider_brillo_cb(lv_event_t *e) {
     est_brillo = v;
     if (p_luz) {
         tile_estilo(p_luz, p_luz_ico, p_luz_t, p_luz_s, v > 0);
-        lv_label_set_text(p_luz_s, BRILLO_LBL[v]);
+        char bl[48];
+        brillo_etiqueta(bl, sizeof bl, v);
+        lv_label_set_text(p_luz_s, bl);
     }
-    char b[32];
-    snprintf(b, sizeof b, "%s  ·  %d/4", BRILLO_LBL[v], v);
+    char b[48];
+    brillo_etiqueta(b, sizeof b, v);
     if (p_brillo_lbl) lv_label_set_text(p_brillo_lbl, b);
 }
 
@@ -480,7 +494,7 @@ static void al_brillo_paso(lv_event_t *e) {
     int delta = (int)(intptr_t)lv_event_get_user_data(e);
     int v = est_brillo + delta;
     if (v < 0) v = 0;
-    if (v > 4) v = 4;
+    if (v > 24) v = 24;
     if (v == est_brillo) return;
     aplicar_brillo(v);
     panel_actualizar();
@@ -621,7 +635,9 @@ static void lino_abrir_panel_interno(void) {
     panel_tile(panel, U(48), U(120), &li_wifi, "Wi-Fi",
                est_wifi == 1 ? "Conectado" : "Sin conexión", al_wifi,
                &p_wifi, &p_wifi_ico, &p_wifi_t, &p_wifi_s);
-    panel_tile(panel, U(546), U(120), &li_sun, "Luz", BRILLO_LBL[est_brillo], al_brillo_tile,
+    char luz_sub[48];
+    brillo_etiqueta(luz_sub, sizeof luz_sub, est_brillo);
+    panel_tile(panel, U(546), U(120), &li_sun, "Luz", luz_sub, al_brillo_tile,
                &p_luz, &p_luz_ico, &p_luz_t, &p_luz_s);
     lv_obj_t *b3 = caja_clic(panel);
     lv_obj_set_pos(b3, U(48), U(286));
@@ -648,7 +664,7 @@ static void lino_abrir_panel_interno(void) {
     texto_en(b4, f_peq, "Refrescar", U(108), U(28), TINTA);
     texto_en(b4, f_texto, "Redibujar la pantalla", U(108), U(74), GRIS);
 
-    /* Brillo: pista de 5 posiciones (0, 6, 12, 18, 24 en el frontlight) */
+    /* Brillo: todo el rango 0..24 del frontlight, con pasos de 1. */
     lv_obj_t *br = caja(panel);
     lv_obj_set_pos(br, U(48), U(456));
     lv_obj_set_size(br, U(976), U(132));
@@ -657,7 +673,7 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_set_style_radius(br, U(30), 0);
     texto_en(br, f_peq, "Brillo", U(30), U(18), TINTA);
     char bs[48];
-    snprintf(bs, sizeof bs, "%s  ·  %d/4", BRILLO_LBL[est_brillo], est_brillo);
+    brillo_etiqueta(bs, sizeof bs, est_brillo);
     p_brillo_lbl = texto_en(br, f_texto, bs, 0, U(20), GRIS);
     lv_obj_align(p_brillo_lbl, LV_ALIGN_TOP_RIGHT, -U(30), U(20));
     p_slider = lv_slider_create(br);
@@ -665,7 +681,7 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_set_size(p_slider, U(760), U(18));
     lv_obj_set_pos(p_slider, U(96), U(80));
     lv_obj_set_ext_click_area(p_slider, U(34));
-    lv_slider_set_range(p_slider, 0, 4);
+    lv_slider_set_range(p_slider, 0, 24);
     lv_slider_set_value(p_slider, est_brillo, LV_ANIM_OFF);
     lv_obj_set_style_bg_opa(p_slider, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(p_slider, lv_color_hex(0xD6D6D6), LV_PART_MAIN);
@@ -738,7 +754,7 @@ static lv_obj_t *pagina_crear(const char *titulo, int tipo) {
 }
 
 static void al_ajuste_wifi(lv_event_t *e) { (void)e; al_wifi(NULL); if (pagina_tipo == 1) lino_abrir_ajustes(); }
-static void al_ajuste_brillo(lv_event_t *e) { (void)e; aplicar_brillo((est_brillo + 1) % 5); if (pagina_tipo == 1) lino_abrir_ajustes(); }
+static void al_ajuste_brillo(lv_event_t *e) { (void)e; aplicar_brillo((est_brillo + 1) % 25); if (pagina_tipo == 1) lino_abrir_ajustes(); }
 static void al_ajuste_acerca(lv_event_t *e) { (void)e; lino_abrir_acerca(); }
 static void al_ajuste_refrescar(lv_event_t *e) { al_refrescar(e); if (pagina_tipo == 1) lino_abrir_ajustes(); }
 static void al_ajuste_salir(lv_event_t *e) { (void)e; codigo_salida = 0; cb_salir(NULL); }
@@ -782,7 +798,9 @@ void lino_abrir_ajustes(void) {
                               est_wifi == 1 ? "Conectado" : est_wifi == 0 ? "Desconectado" : "Sin conexión",
                               al_ajuste_wifi);
     y += U(128);
-    aj_brillo_val = pagina_fila(pagina, y, &li_sun, "Brillo", BRILLO_LBL[est_brillo], al_ajuste_brillo);
+    char bl[48];
+    brillo_etiqueta(bl, sizeof bl, est_brillo);
+    aj_brillo_val = pagina_fila(pagina, y, &li_sun, "Brillo", bl, al_ajuste_brillo);
     y += U(128);
     pagina_fila(pagina, y, &li_info, "Acerca de Lino", "Lino " LINO_VERSION, al_ajuste_acerca);
     y += U(128);
@@ -1656,15 +1674,29 @@ static int cajon_filtro;
 static int pagina_actual;
 static Gesto gesto_pagina = {0, 0, 0, 0};
 
-static void al_abrir_biblia(lv_event_t *e) {
-    (void)e;
-    if (!bsh_instalado()) { avisar("Bible Study Hub no está instalado"); return; }
+static void lanzar_externa(const char *id) {
     FILE *f = fopen(RUTA_LANZAR, "w");
     if (!f) { avisar("No se puede abrir la app"); return; }
-    fputs("bshlvgl\n", f);
+    fprintf(f, "%s\n", id);
     fclose(f);
     codigo_salida = 42;
     cb_salir(NULL);
+}
+
+static void al_abrir_biblia(lv_event_t *e) {
+    (void)e;
+    if (!bsh_instalado()) { avisar("Bible Study Hub no está instalado"); return; }
+    lanzar_externa("bshlvgl");
+}
+
+static void al_abrir_folio(lv_event_t *e) {
+    (void)e;
+    struct stat st;
+    if (stat("/mnt/us/folio-text-editor/start.sh", &st) != 0) {
+        avisar("Folio Text Editor no está instalado");
+        return;
+    }
+    lanzar_externa("folio");
 }
 
 static void al_salir_kindle(lv_event_t *e) {
@@ -1685,6 +1717,269 @@ static void al_organizar_cb(lv_event_t *e) {
     if (pagina_actual == 1) cal_organizar_abrir();
     else avisar("Aún no hay widgets en Inicio");
 }
+
+/* ------------------------------------------------------------------ */
+/* Accesos directos de Inicio (dock)                                   */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    const char *id;
+    const char *nombre;
+    const lv_image_dsc_t *icono;
+    void (*accion)(void);
+    const char *dinamico;
+    void (*accion_dinamica)(void);
+} LinoAcceso;
+
+static void dock_biblia(void) { al_abrir_biblia(NULL); }
+static void dock_folio(void) { al_abrir_folio(NULL); }
+static void dock_documentos(void) { al_salir_kindle(NULL); }
+static void dock_calendario(void) { cal_app_abrir(); }
+static void dock_ajustes(void) { lino_abrir_ajustes(); }
+static void dock_acerca(void) { lino_abrir_acerca(); }
+static void dock_din_biblia(void) { al_abrir_biblia(NULL); }
+static void dock_din_folio(void) { al_abrir_folio(NULL); }
+static void dock_din_documentos(void) { al_salir_kindle(NULL); }
+static void dock_din_calendario(void) { cal_app_abrir(); cal_dialogo_abrir(); }
+static void dock_din_ajustes(void) { lino_abrir_ajustes(); }
+static void dock_din_acerca(void) { lino_abrir_acerca(); }
+
+static const LinoAcceso ACCESOS[] = {
+    {"biblia", "Bible Study Hub", &li_book, dock_biblia, "Continuar lectura", dock_din_biblia},
+    {"folio", "Folio Text Editor", &li_folio, dock_folio, "Abrir editor", dock_din_folio},
+    {"documentos", "Documentos del Kindle", &li_documentos, dock_documentos, "Ir a la biblioteca", dock_din_documentos},
+    {"calendario", "Calendario", &li_calendar, dock_calendario, "Nuevo evento de hoy", dock_din_calendario},
+    {"ajustes", "Ajustes", &li_settings, dock_ajustes, "Abrir ajustes", dock_din_ajustes},
+    {"acerca", "Acerca de Lino", &li_info, dock_acerca, "Ver información", dock_din_acerca},
+};
+#define N_ACCESOS ((int)(sizeof ACCESOS / sizeof ACCESOS[0]))
+
+static lv_obj_t *dock_cont, *dock_menu;
+static int dock_menu_indice, dock_menu_modo;
+static uint32_t dock_largo_tick;
+
+static const LinoAcceso *acceso_por_id(const char *id) {
+    if (!id) return NULL;
+    for (int i = 0; i < N_ACCESOS; i++) if (strcmp(ACCESOS[i].id, id) == 0) return &ACCESOS[i];
+    return NULL;
+}
+
+static void dock_menu_abrir(int indice);
+static void dock_menu_cerrar(void);
+static void dock_menu_dibujar(void);
+static void dock_redibujar(void);
+
+static void dock_accion_app(const LinoAcceso *a) {
+    if (a && a->accion) a->accion();
+}
+
+static void dock_click_cb(lv_event_t *e) {
+    if (dock_largo_tick && lv_tick_elaps(dock_largo_tick) < 1200) return;
+    int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    const char *id = lino_acceso_id(idx);
+    const LinoAcceso *a = acceso_por_id(id);
+    dock_accion_app(a);
+}
+
+static void dock_largo_cb(lv_event_t *e) {
+    int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    dock_largo_tick = lv_tick_get();
+    dock_menu_abrir(idx);
+}
+
+static void dock_redibujar(void) {
+    if (!dock_cont) return;
+    lv_obj_clean(dock_cont);
+    const LinoAcceso *ent[LINO_MAX_ACCESOS];
+    int ids[LINO_MAX_ACCESOS];
+    int n = 0;
+    for (int i = 0; i < lino_accesos_total() && n < LINO_MAX_ACCESOS; i++) {
+        const LinoAcceso *a = acceso_por_id(lino_acceso_id(i));
+        if (!a) continue;
+        ent[n] = a;
+        ids[n] = i;
+        n++;
+    }
+    if (n == 0) return;
+
+    int tile = U(104), gap = U(24);
+    int total = n * tile + (n - 1) * gap;
+    int start = (W - total) / 2;
+    int y = U(40);
+    for (int i = 0; i < n; i++) {
+        int cx = start + i * (tile + gap) + tile / 2;
+        lv_obj_t *c = caja_clic(dock_cont);
+        lv_obj_set_pos(c, cx - tile / 2, y);
+        lv_obj_set_size(c, tile, tile);
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(c, NUBE, 0);
+        lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_radius(c, U(28), 0);
+        lv_obj_add_event_cb(c, dock_click_cb, LV_EVENT_CLICKED, (void *)(intptr_t)ids[i]);
+        lv_obj_add_event_cb(c, dock_largo_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)ids[i]);
+        lv_obj_t *im = imagen(c, ent[i]->icono, TINTA);
+        lv_obj_center(im);
+        lv_obj_t *l = texto(dock_cont, f_micro, ent[i]->nombre);
+        lv_obj_set_width(l, U(140));
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_pos(l, cx - U(70), y + U(112));
+    }
+}
+
+static void dock_crear(lv_obj_t *p) {
+    dock_cont = caja(p);
+    lv_obj_set_pos(dock_cont, 0, U(1000));
+    lv_obj_set_size(dock_cont, W, U(260));
+    dock_redibujar();
+}
+
+static void dock_menu_cerrar(void) {
+    if (dock_menu) { lv_obj_delete(dock_menu); dock_menu = NULL; }
+    kp_limpiar();
+}
+
+static void dock_fila(lv_obj_t *p, int y, const char *txt, lv_event_cb_t cb, int op) {
+    lv_obj_t *c = caja_clic(p);
+    lv_obj_set_pos(c, U(48), y);
+    lv_obj_set_size(c, U(976), U(72));
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(c, NUBE, 0);
+    lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(c, U(24), 0);
+    pulsable(c, cb, (void *)(intptr_t)op);
+    texto_en(c, f_app, txt, U(28), U(20), TINTA);
+}
+
+static void dock_menu_accion_cb(lv_event_t *e) {
+    int op = (int)(intptr_t)lv_event_get_user_data(e);
+    if (op == 1) {
+        const LinoAcceso *a = acceso_por_id(lino_acceso_id(dock_menu_indice));
+        dock_menu_cerrar();
+        if (a && a->accion_dinamica) a->accion_dinamica();
+    } else if (op == 2) {
+        lino_acceso_quitar(dock_menu_indice);
+        dock_menu_cerrar();
+        dock_redibujar();
+        avisar("Acceso quitado");
+    } else if (op == 3) {
+        dock_menu_modo = 1;
+        dock_menu_dibujar();
+        kp_limpiar();
+    } else if (op == 4) {
+        dock_menu_modo = 2;
+        dock_menu_dibujar();
+        kp_limpiar();
+    } else {
+        dock_menu_cerrar();
+    }
+}
+
+static void dock_menu_mover_cb(lv_event_t *e) {
+    int delta = (int)(intptr_t)lv_event_get_user_data(e);
+    lino_acceso_mover(dock_menu_indice, delta);
+    dock_menu_cerrar();
+    dock_redibujar();
+    avisar(delta < 0 ? "Acceso movido a la izquierda" : "Acceso movido a la derecha");
+}
+
+static void dock_menu_elige_cb(lv_event_t *e) {
+    int ci = (int)(intptr_t)lv_event_get_user_data(e);
+    if (ci < 0 || ci >= N_ACCESOS) return;
+    lino_acceso_reasignar(dock_menu_indice, ACCESOS[ci].id);
+    dock_menu_cerrar();
+    dock_redibujar();
+    avisar("Acceso reasignado");
+}
+
+static void dock_menu_dibujar(void) {
+    if (!dock_menu) return;
+    lv_obj_clean(dock_menu);
+    const LinoAcceso *a = acceso_por_id(lino_acceso_id(dock_menu_indice));
+    if (!a) { dock_menu_modo = 0; }
+
+    lv_obj_t *sheet = caja(dock_menu);
+    lv_obj_set_pos(sheet, 0, H - U(588));
+    lv_obj_set_size(sheet, W, U(588));
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(sheet, BLANCO, 0);
+    lv_obj_set_style_border_width(sheet, U(2), 0);
+    lv_obj_set_style_border_color(sheet, LINEA, 0);
+    lv_obj_set_style_radius(sheet, U(34), 0);
+
+    lv_obj_t *han = caja(sheet);
+    lv_obj_set_pos(han, W / 2 - U(60), U(16));
+    lv_obj_set_size(han, U(120), U(8));
+    lv_obj_set_style_bg_opa(han, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(han, GRIS_2, 0);
+    lv_obj_set_style_radius(han, LV_RADIUS_CIRCLE, 0);
+
+    if (dock_menu_modo == 0) {
+        texto_en(sheet, f_tarj_tit, a ? a->nombre : "Acceso", U(56), U(34), TINTA);
+        texto_en(sheet, f_micro, "ACCESO DIRECTO · MANTÉN PULSADO PARA EDITAR", U(56), U(82), GRIS_2);
+        int y = U(116);
+        if (a && a->dinamico && a->accion_dinamica) {
+            dock_fila(sheet, y, a->dinamico, dock_menu_accion_cb, 1);
+            y += U(82);
+        }
+        dock_fila(sheet, y, "Quitar", dock_menu_accion_cb, 2);
+        y += U(82);
+        dock_fila(sheet, y, "Mover", dock_menu_accion_cb, 3);
+        y += U(82);
+        dock_fila(sheet, y, "Reasignar", dock_menu_accion_cb, 4);
+        y += U(82);
+        dock_fila(sheet, y, "Cancelar", dock_menu_accion_cb, 5);
+    } else if (dock_menu_modo == 1) {
+        texto_en(sheet, f_tarj_tit, "Mover acceso", U(56), U(34), TINTA);
+        texto_en(sheet, f_micro, a ? a->nombre : "", U(56), U(82), GRIS_2);
+        int y = U(116);
+        if (dock_menu_indice > 0) {
+            dock_fila(sheet, y, "← Mover a la izquierda", dock_menu_mover_cb, -1);
+            y += U(82);
+        }
+        if (dock_menu_indice + 1 < lino_accesos_total()) {
+            dock_fila(sheet, y, "Mover a la derecha →", dock_menu_mover_cb, 1);
+            y += U(82);
+        }
+        dock_fila(sheet, y, "Cancelar", dock_menu_accion_cb, 5);
+    } else {
+        texto_en(sheet, f_tarj_tit, "Reasignar acceso", U(56), U(34), TINTA);
+        texto_en(sheet, f_micro, "ELIGE UNA APLICACIÓN PARA ESTE LUGAR", U(56), U(82), GRIS_2);
+        for (int i = 0; i < N_ACCESOS; i++) {
+            int col = i % 2, row = i / 2;
+            int x = col == 0 ? 48 : 556;
+            int y = 108 + row * 94;
+            lv_obj_t *c = caja_clic(sheet);
+            lv_obj_set_pos(c, U(x), U(y));
+            lv_obj_set_size(c, U(468), U(84));
+            lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(c, i == dock_menu_indice ? PULSO : NUBE, 0);
+            lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+            lv_obj_set_style_radius(c, U(22), 0);
+            pulsable(c, dock_menu_elige_cb, (void *)(intptr_t)i);
+            lv_obj_t *ic = imagen(c, ACCESOS[i].icono, TINTA);
+            lv_obj_set_pos(ic, U(16), U(14));
+            lv_obj_t *l = texto_en(c, f_app, ACCESOS[i].nombre, U(86), U(25), TINTA);
+            lv_obj_set_width(l, U(350));
+            lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+            lv_obj_set_height(l, lv_font_get_line_height(f_app));
+        }
+        dock_fila(sheet, U(470), "Cancelar", dock_menu_accion_cb, 5);
+    }
+}
+
+static void dock_menu_abrir(int indice) {
+    if (dock_menu) return;
+    if (indice < 0 || indice >= lino_accesos_total()) return;
+    dock_menu_indice = indice;
+    dock_menu_modo = 0;
+    dock_menu = caja_clic(lv_layer_top());
+    lv_obj_set_size(dock_menu, W, H);
+    lv_obj_set_style_bg_opa(dock_menu, LV_OPA_TRANSP, 0);
+    dock_menu_dibujar();
+    kp_limpiar();
+}
+
 
 static lv_obj_t *texto_centrado(lv_obj_t *p, const lv_font_t *f, const char *t, int y, lv_color_t c) {
     lv_obj_t *l = texto_en(p, f, t, U(100), y, c);
@@ -1751,47 +2046,34 @@ static void construir_pagina_inicio(lv_obj_t *p) {
     lbl_saludo = texto_en(p, f_titulo2, saludo_hora(tmv.tm_hour), 0, U(266), GRIS);
     lv_obj_align(lbl_saludo, LV_ALIGN_TOP_RIGHT, -U(56), U(266));
 
-    int bsh = bsh_instalado();
-    int y = U(344);
-    if (bsh) {
-        lv_obj_t *card = caja_clic(p);
-        lv_obj_set_pos(card, U(52), y);
-        lv_obj_set_size(card, U(968), U(146));
-        lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(card, TINTA, 0);
-        lv_obj_set_style_bg_color(card, TINTA_2, LV_STATE_PRESSED);
-        lv_obj_set_style_radius(card, U(30), 0);
-        pulsable(card, al_abrir_biblia, NULL);
-        lv_obj_t *cc = caja(card);
-        lv_obj_set_size(cc, U(86), U(86));
-        lv_obj_set_style_bg_opa(cc, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(cc, BLANCO, 0);
-        lv_obj_set_style_radius(cc, LV_RADIUS_CIRCLE, 0);
-        lv_obj_align(cc, LV_ALIGN_LEFT_MID, U(28), 0);
-        lv_obj_t *ci = imagen(cc, &li_book, TINTA);
-        lv_image_set_scale(ci, 160);
-        lv_obj_center(ci);
-        texto_en(card, f_micro, "CONTINUAR", U(138), U(22), lv_color_hex(0xBFBFBF));
-        texto_en(card, f_tarj_tit, "Bible Study Hub", U(138), U(46), BLANCO);
-        texto_en(card, f_texto, "Lectura y estudio · RV1960", U(138), U(98), lv_color_hex(0xC4C4C4));
-        lv_obj_t *go = imagen(card, &li_arrow, BLANCO);
-        lv_image_set_scale(go, 140);
-        lv_obj_align(go, LV_ALIGN_RIGHT_MID, -U(30), 0);
-        y += U(180);
-    }
+    /* Widget de Bible Study Hub: siempre presente en Inicio. Si no está
+       instalado, al pulsarlo se avisa sin salir de Lino. */
+    lv_obj_t *card = caja_clic(p);
+    lv_obj_set_pos(card, U(52), U(344));
+    lv_obj_set_size(card, U(968), U(146));
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(card, TINTA, 0);
+    lv_obj_set_style_bg_color(card, TINTA_2, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(card, U(30), 0);
+    pulsable(card, al_abrir_biblia, NULL);
+    lv_obj_t *cc = caja(card);
+    lv_obj_set_size(cc, U(86), U(86));
+    lv_obj_set_style_bg_opa(cc, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cc, BLANCO, 0);
+    lv_obj_set_style_radius(cc, LV_RADIUS_CIRCLE, 0);
+    lv_obj_align(cc, LV_ALIGN_LEFT_MID, U(28), 0);
+    lv_obj_t *ci = imagen(cc, &li_book, TINTA);
+    lv_image_set_scale(ci, 160);
+    lv_obj_center(ci);
+    texto_en(card, f_micro, "CONTINUAR", U(138), U(22), lv_color_hex(0xBFBFBF));
+    texto_en(card, f_tarj_tit, "Bible Study Hub", U(138), U(46), BLANCO);
+    texto_en(card, f_texto, "Lectura y estudio · RV1960", U(138), U(98), lv_color_hex(0xC4C4C4));
+    lv_obj_t *go = imagen(card, &li_arrow, BLANCO);
+    lv_image_set_scale(go, 140);
+    lv_obj_align(go, LV_ALIGN_RIGHT_MID, -U(30), 0);
 
-    int grid_y = bsh ? U(552) : U(390);
-    int col = (W - U(96)) / 4;
-    int cx0 = U(48) + col / 2;
-    acceso_home(p, cx0 + 0 * col, grid_y, &li_apps, "Apps", 1, al_abrir_cajon_cb);
-    acceso_home(p, cx0 + 1 * col, grid_y, &li_calendar, "Calendario", 0, al_calendario_cb);
-    acceso_home(p, cx0 + 2 * col, grid_y, &li_notes, "Notas", 0, al_notas_cb);
-    acceso_home(p, cx0 + 3 * col, grid_y, &li_settings, "Ajustes", 0, al_abrir_ajustes_cb);
-    int gy2 = grid_y + U(224);
-    acceso_home(p, cx0 + 0 * col, gy2, &li_book, "Biblia", 0, al_abrir_biblia);
-    acceso_home(p, cx0 + 1 * col, gy2, &li_bell, "Panel", 0, al_abrir_panel_cb);
-    acceso_home(p, cx0 + 2 * col, gy2, &li_calculadora, "Calculadora", 0, al_calculadora_cb);
-    acceso_home(p, cx0 + 3 * col, gy2, &li_wifi, "Wi-Fi", 0, al_wifi);
+    /* Zona central vacía; los accesos directos viven en el dock inferior. */
+    dock_crear(p);
 }
 
 static void construir_pagina_agenda(lv_obj_t *p) {
@@ -1810,7 +2092,8 @@ typedef struct {
 static void app_ajustes(void) { lino_abrir_ajustes(); }
 static void app_acerca(void) { lino_abrir_acerca(); }
 static void app_biblia(void) { lino_cerrar_cajon(); al_abrir_biblia(NULL); }
-static void app_kindle(void) { lino_cerrar_cajon(); al_salir_kindle(NULL); }
+static void app_folio(void) { lino_cerrar_cajon(); al_abrir_folio(NULL); }
+static void app_documentos(void) { lino_cerrar_cajon(); al_salir_kindle(NULL); }
 static void app_calendario(void) { lino_cerrar_cajon(); cal_app_abrir(); }
 
 static LinoAppReg APPS[] = {
@@ -1818,7 +2101,8 @@ static LinoAppReg APPS[] = {
     {"LINO", "Ajustes", &li_settings, app_ajustes},
     {"LINO", "Acerca de", &li_info, app_acerca},
     {"ACCESOS", "Bible Study Hub", &li_book, app_biblia},
-    {"ACCESOS", "Biblioteca Kindle", &li_home, app_kindle},
+    {"ACCESOS", "Folio Text Editor", &li_folio, app_folio},
+    {"ACCESOS", "Documentos del Kindle", &li_documentos, app_documentos},
 };
 
 static void cajon_accion_cb(lv_event_t *e) {
@@ -1946,7 +2230,7 @@ static void pintar_paginas(void) {
         if (puntos[i]) lv_obj_set_style_bg_color(puntos[i], i == pagina_actual ? TINTA : GRIS_2, 0);
     if (lbl_ayuda_pagina)
         lv_label_set_text(lbl_ayuda_pagina, pagina_actual == 0 ?
-                          "Desliza a la izquierda para ver tu Agenda" :
+                          "Desliza arriba para tus apps · mantén pulsado un acceso para editar" :
                           "Desliza a la derecha para volver a Inicio");
 }
 
@@ -2003,6 +2287,11 @@ static void construir_inicio(void) {
     cajon_lista = NULL; cajon_chips[0] = cajon_chips[1] = cajon_chips[2] = NULL;
     cajon_filtro = 0;
     cal_widget = NULL;
+    dock_cont = NULL;
+    dock_menu = NULL;
+    dock_menu_indice = -1;
+    dock_menu_modo = 0;
+    dock_largo_tick = 0;
     pagina_actual = 0;
 
     raiz = caja(lv_screen_active());
@@ -2082,7 +2371,11 @@ static void estado_pintar(void) {
     if (aj_wifi_val) {
         lv_label_set_text(aj_wifi_val, est_wifi == 1 ? "Conectado" : est_wifi == 0 ? "Desconectado" : "Sin conexión");
     }
-    if (aj_brillo_val) lv_label_set_text(aj_brillo_val, BRILLO_LBL[est_brillo]);
+    if (aj_brillo_val) {
+        char bl[48];
+        brillo_etiqueta(bl, sizeof bl, est_brillo);
+        lv_label_set_text(aj_brillo_val, bl);
+    }
     if (btn_badge) {
         if (n_notis > 0) {
             lv_obj_remove_flag(btn_badge, LV_OBJ_FLAG_HIDDEN);
@@ -2181,10 +2474,11 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
     es_demo = getenv("LINO_DEMO") != NULL;
     if (es_demo) {
         const char *e = getenv("LINO_DEMO_ESTADO");
-        est_wifi = 1; est_bat = 94; est_brillo = 2;
+        est_wifi = 1; est_bat = 94; est_brillo = 12;
         if (e) sscanf(e, "%d %d %d", &est_wifi, &est_bat, &est_brillo);
         if (est_brillo < 0) est_brillo = 0;
-        if (est_brillo > 4) est_brillo = 4;
+        if (est_brillo > 24) est_brillo = 24;
+        if (est_brillo > 0) brillo_anterior = est_brillo;
     } else {
         estado_leer();
     }

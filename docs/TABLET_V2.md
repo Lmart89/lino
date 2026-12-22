@@ -1,8 +1,9 @@
 # Lino Tableta: de inicio a tableta de tinta electrónica
 
-Estado: **propuesta de diseño v2** (21 dic 2026). La versión 0.1 ya funciona en el PW3; este
-documento define cómo convertirla en una shell completa, con páginas de inicio, cajón de
-aplicaciones, widgets y mini-apps.
+Estado: **diseño v2 actualizado** (22 dic 2026). Las fases 0, 1 y 2 están implementadas y los
+ajustes de Inicio de la revisión del 22 dic (dock, menú contextual y brillo 0–24) ya están en
+el PW3. La modularidad completa de apps sigue pendiente (ver «Ajustes de la revisión» al final
+de la Fase 2).
 
 ## 1. Idea y principios
 
@@ -14,9 +15,13 @@ Lino no intenta imitar píxel a píxel a Android. Quiere dar la misma sensación
   para el reloj, el teclado y los widgets.
 - **Toque grande.** Ningún objetivo menor de 64 px; los botones principales miden 100–150 px.
   Gestos con umbral y estado claro, nunca dependientes de arrastrar y soltar con precisión.
-- **Un solo dueño de la pantalla.** Las mini-apps integradas viven en el mismo binario de Lino.
-  Las apps externas (BSH-LVGL, Consola, KAP, futuro KOReader) siguen el protocolo de hand-off
-  ya probado con salida 42; nunca hay dos apps LVGL pintando a la vez.
+- **Modular y un solo dueño de la pantalla.** El shell de Lino (barra, Inicio, dock, gestos,
+  panel y registro) debe ser pequeño. Las apps deben vivir en su propia ruta
+  (`/mnt/us/lino/apps/<id>/` o su carpeta externa) con un manifiesto y un lanzador; no se
+  enlazan todas dentro del binario del shell. Las externas (BSH-LVGL, Folio, Consola, KAP…)
+  usan el hand-off ya probado con salida 42 y nunca hay dos apps LVGL pintando a la vez.
+  Las apps integradas de la Fase 2 son el prototipo funcional; su extracción es trabajo
+  pendiente y explícito de esta revisión.
 - **Datos reales y persistentes.** Calendario, notas y configuración en `/mnt/us/lino/`; si
   falta un archivo, hay valores por defecto y no se inventan datos.
 - **Cada iteración se puede usar.** Primero una vertical completa (calendario: datos → app →
@@ -30,34 +35,47 @@ repositorio.
 ```text
 Inicio (página 0)  ── deslizar izquierda ──►  Agenda (página 1)
        │                                            │
-       ├─ tocar Apps / deslizar arriba ─► Cajón de apps
-       │                                      └─ abre mini-app integrada o externa
-       ├─ deslizar arriba desde la barra ─► Panel de control/notificaciones
-       └─ engranaje / tienda de apps ─► Ajustes (mini-app interna)
+       ├─ tocar un icono del dock ─► app (interna o externa)
+       ├─ mantener pulsado un icono ─► menú del acceso (quitar/mover/reasignar)
+       ├─ deslizar arriba desde el pie ─► Cajón de aplicaciones
+       └─ tocar/deslizar abajo en la barra superior ─► Panel de control
 ```
 
-### 2.1 Página 0 — Inicio
+### 2.1 Página 0 — Inicio (revisión vigente, 22 dic 2026)
 
-Se conserva la identidad actual: reloj grande, fecha y saludo; barra de estado con campana y
-contador; tarjeta Continuar para Bible Study Hub; ocho accesos en rejilla 4 × 2. La primera
-fila se convierte en el centro de la tableta:
+La propuesta anterior de ocho accesos en rejilla 4 × 2 queda **sustituida**. El Inicio actual,
+ya en el PW3, es una pantalla tipo tableta con:
 
-| Fila | Accesos propuestos |
-| --- | --- |
-| 1 | **Apps** (cuadrícula, abre el cajón), **Calendario**, **Notas**, **Ajustes** |
-| 2 | **Biblia** (BSH-LVGL), **Panel**, **Calculadora**, **Wi-Fi** |
+- barra de estado superior con hora, campana, Wi-Fi y batería; tocarla o deslizar hacia abajo
+  abre el panel de control;
+- **reloj grande**, fecha en español y saludo;
+- **widget de Bible Study Hub** (tarjeta negra Continuar) siempre visible; si la app no está
+  instalada, el widget sigue y avisa al pulsarlo;
+- una **zona central vacía**, sin rejilla de accesos ni tarjetas;
+- un **dock inferior con hasta cinco accesos directos** en iconos miniatura. Por defecto son
+  cuatro: **Bible Study Hub**, **Folio Text Editor**, **Documentos del Kindle** y
+  **Calendario**. Los iconos miden 104 × 104 px, las etiquetas se ajustan a dos líneas y el
+  conjunto se centra horizontalmente según cuántos haya (1 a 5);
+- al pie, los dos puntos de página, la ayuda contextual y **Organizar** (en Inicio avisa de
+  que el organizador de widgets está en Agenda).
 
-`Refrescar` y `Reposo` ya están en el panel de control y dejan de duplicarse en Inicio.
-`Acerca de` pasa a Ajustes. La primera fila negra puede ser **Apps**; Calendario y Notas son
-las dos primeras mini-apps.
+**Edición de accesos.** Mantener pulsado un icono del dock (≈400 ms) abre una hoja inferior con
+una acción dinámica propia de la app y las opciones **Quitar**, **Mover**, **Reasignar** y
+**Cancelar**. «Mover» abre un submenú para intercambiar con el vecino izquierdo/derecho;
+«Reasignar» permite elegir entre Bible Study Hub, Folio Text Editor, Documentos del Kindle,
+Calendario, Ajustes y Acerca de Lino (si ya estaba en el dock, intercambian posiciones).
+«Cancelar» no modifica nada. Al quitar un icono los demás se recentran. El estado se guarda en
+`/mnt/us/lino/config/accesos.tsv`; el máximo es cinco.
 
-Al pie: indicador de páginas (dos puntos), botón **Organizar** y la píldora del sistema. Un
-deslizamiento horizontal sobre cualquier zona libre (o desde el tercio inferior) cambia de
-página; el gesto vertical desde la barra superior sigue abriendo el panel.
+**Gestos.** Deslizar a izquierda/derecha cambia de página. **Deslizar hacia arriba desde la
+zona inferior** (incluido el pie) abre el cajón de aplicaciones. Tocar o deslizar hacia abajo
+desde la barra superior abre el panel; deslizar hacia arriba sobre el panel lo cierra.
 
-La tarjeta de ayuda «Panel de notificaciones» puede convertirse en una tarjeta de una sola
-línea sobre el indicador, o desaparecer cuando el chevron de la barra y el hábito ya estén
-asentados. Se decidirá con el uso, no hace falta forzarla ahora.
+**Pendiente de esta revisión (punto 6 de modularidad).** El dock ya lanza apps externas desde
+sus rutas mediante `lino.sh` (`bshlvgl`, `folio`) y Documentos del Kindle sale a la biblioteca
+de Amazon. Sin embargo, Calendario, Ajustes y Acerca de Lino todavía están compilados dentro de
+`lino.c`. El objetivo es extraerlos a `/mnt/us/lino/apps/<id>/` con un manifiesto y dejar el
+shell pequeño; no se da por cumplida la modularidad completa hasta hacerlo.
 
 ### 2.2 Página 1 — Agenda
 
@@ -77,22 +95,17 @@ El tamaño no es libre píxel a píxel: es una variante válida del widget. Eso 
 textos cortados y combinaciones imposibles; si una app quiere otro tamaño, declara otra
 variante. El cambio se guarda en `/mnt/us/lino/config/inicio.tsv`.
 
-### 2.3 Cajón de apps
+### 2.3 Cajón de aplicaciones
 
-Una pantalla completa, con una rejilla de 4 columnas y grupos:
+Capa a pantalla completa bajo la barra de estado, con una rejilla de grupos y los chips
+**Todas / Lino / Accesos**. Registro actual: **Calendario, Ajustes, Acerca de Lino** (grupo
+LINO) y **Bible Study Hub, Folio Text Editor, Documentos del Kindle** (grupo ACCESOS). Se abre
+con el gesto de **abajo hacia arriba** desde la zona inferior de Inicio; ya no hay un icono
+**Apps** en la página. Se cierra con la flecha atrás.
 
-- **Lino:** Calendario, Notas, Calculadora, Archivos, Ajustes.
-- **Accesos externos:** Bible Study Hub, Consola, Buffy Task Manager, Reproductor (KAP) y
-  Biblioteca Kindle, cada uno con una flecha/insignia que indica que cambia de app.
-
-Se abre desde el acceso **Apps** o deslizando hacia arriba desde el borde inferior de Inicio
-(excepto si empieza sobre un widget pulsable). Una fila de chips —**Todas**, **Lino**,
-**Accesos**— filtra la rejilla, como en un cajón de Android. En la Fase 1 el registro contiene
-Ajustes, Acerca de, Bible Study Hub y Biblioteca Kindle; las demás entran con sus fases. El
-buscador llega más adelante.
-
-La rejilla de apps no es una lista de iconos dibujada a mano: se genera del registro de
-mini-apps. Añadir una app será registrarla y, si es externa, añadir su entrada al supervisor.
+La rejilla se genera del registro de apps. Añadir una app será registrarla en su ruta y, si es
+externa, añadir su entrada al supervisor; el buscador y el manifiesto dinámico llegan con la
+modularización completa.
 
 ### 2.4 Marco de app y navegación
 
@@ -116,7 +129,8 @@ refresco y notificaciones) y debe seguir accesible desde cualquier app. Ajustes 
 mini-app integrada con: Inicio (páginas, widgets, tamaños), Wi-Fi, Pantalla y brillo, Fecha y
 hora, Apps (registro), Actualizar pantalla, Acerca de Lino y Salir a la biblioteca. La tarjeta
 de brillo lleva **−** y **+** a los lados del deslizador para ajustar de un toque sin apuntar
-con precisión al tirador.
+con precisión al tirador. El rango real de `flIntensity` es **0–24**: el deslizador es continuo y
+los botones cambian exactamente ±1; la etiqueta muestra valor y descriptor (`12/24 · Media`).
 
 ### 2.6 Ideas tomadas de la imagen de referencia
 
@@ -363,6 +377,44 @@ Capturas del arnés: [`30_fase2_calendario_app.png`](capturas/30_fase2_calendari
 [`34_fase2_widget_mediano.png`](capturas/34_fase2_widget_mediano.png),
 [`35_fase2_widget_pequeno.png`](capturas/35_fase2_widget_pequeno.png),
 [`36_fase2_organizar.png`](capturas/36_fase2_organizar.png).
+
+### Revisión de Inicio, brillo, accesos y gestos (aplicada el 22 dic 2026)
+
+Esta revisión concreta las siete correcciones pedidas para la interfaz actual:
+
+1. **Brillo 0–24:** el panel usa todo el rango real de `flIntensity` con deslizador continuo y
+   **− / +** de un nivel; la etiqueta es `n/24 · descriptor`. El azulejo **Luz** alterna entre
+   apagar y volver al último brillo. Validado en el PW3 con 12 → 13 → 12.
+2. **Accesos en el pie:** Inicio muestra el dock con iconos miniatura; por defecto Bible Study
+   Hub, Folio Text Editor, Documentos del Kindle y Calendario (máximo cinco).
+3. **Reasignar o quitar:** mantener pulsado el icono abre el menú de edición; al quitar, los
+   restantes se recentran. Persistencia en `config/accesos.tsv`.
+4. **Menú contextual:** acciones dinámicas por app (p. ej. «Continuar lectura», «Abrir editor»,
+   «Nuevo evento de hoy») y básicas **Quitar, Mover, Reasignar, Cancelar**. Reasignar se añadió
+   como cuarta opción porque el punto 3 exige cambiar la app del acceso; los otros tres
+   básicos se mantienen tal cual.
+5. **Inicio:** reloj, widget de Bible Study Hub, zona central vacía y dock inferior.
+6. **Modularidad:** soporte de apps externas por supervisor (`bshlvgl`, `folio`) y datos
+   separados en `lino_datos.c`; **pendiente** extraer Calendario/Ajustes/Acerca de al binario
+   principal a sus rutas `/mnt/us/lino/apps/`. El binario actual mide 982.600 bytes.
+7. **Gestos:** barra superior → panel (toque o deslizar abajo); abajo→arriba desde el pie →
+   cajón de aplicaciones; izquierda/derecha → Inicio/Agenda. Probados en el PW3.
+
+**Verificado en el PW3** (07:33–07:45, Lino 0.3, 982.600 bytes, md5
+`f015b2356729a3223e5e19613b74fad7`): dock por defecto y edición completa con Cancelar, Mover,
+Reasignar, Quitar y recentrado; gesto de cajón desde abajo; panel por gesto; brillo ±1; Folio
+abre desde el dock y vuelve a Lino al cerrarlo; Documentos del Kindle vuelve a la biblioteca;
+Bible Study Hub abre desde el dock; la tarjeta de biblioteca relanza Lino. El build anterior
+del PW3 quedó como `/mnt/us/lino/lino.fase2.anterior`.
+
+Capturas reales: [`38_fase3_pw3_inicio_dock.png`](capturas/38_fase3_pw3_inicio_dock.png),
+[`39_fase3_pw3_panel_brillo.png`](capturas/39_fase3_pw3_panel_brillo.png),
+[`40_fase3_pw3_menu_accesos.png`](capturas/40_fase3_pw3_menu_accesos.png),
+[`41_fase3_pw3_menu_mover.png`](capturas/41_fase3_pw3_menu_mover.png),
+[`42_fase3_pw3_menu_reasignar.png`](capturas/42_fase3_pw3_menu_reasignar.png),
+[`43_fase3_pw3_dock_quitado.png`](capturas/43_fase3_pw3_dock_quitado.png),
+[`44_fase3_pw3_cajon_gesto.png`](capturas/44_fase3_pw3_cajon_gesto.png),
+[`45_fase3_pw3_folio.png`](capturas/45_fase3_pw3_folio.png).
 
 ### Fase 3 — Notas
 

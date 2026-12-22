@@ -27,6 +27,8 @@ ICONOS = [
     ("li_calendar", os.path.join(UI, "calendar.svg"), 56, 56),
     ("li_notes", os.path.join(UI, "notes.svg"), 56, 56),
     ("li_calculadora", os.path.join(LINO, "calculadora.svg"), 56, 56),
+    ("li_folio", os.path.join(LINO, "folio.svg"), 56, 56),
+    ("li_documentos", os.path.join(LINO, "documentos.svg"), 56, 56),
 ]
 
 

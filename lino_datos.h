@@ -25,3 +25,12 @@ const char *lino_calendario_ruta(void);
 /* Variante del widget de calendario: 0 = pequeño (2x2), 1 = mediano (4x2), 2 = grande (4x4). */
 int lino_calendario_variante(void);
 void lino_calendario_fijar_variante(int v);
+
+/* Accesos directos de la parte inferior de Inicio (máximo 5). */
+#define LINO_MAX_ACCESOS 5
+#define LINO_TAM_ACCESO_ID 24
+int lino_accesos_total(void);
+const char *lino_acceso_id(int i);
+void lino_acceso_quitar(int i);
+void lino_acceso_mover(int i, int delta);
+void lino_acceso_reasignar(int i, const char *id);

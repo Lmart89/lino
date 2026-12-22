@@ -13,6 +13,11 @@
 static LinoEvento eventos[LINO_MAX_EVENTOS];
 static int n_eventos;
 static int variante;
+static char accesos[LINO_MAX_ACCESOS][LINO_TAM_ACCESO_ID];
+static int n_accesos;
+
+static void leer_accesos(void);
+static void guardar_accesos(void);
 
 const char *lino_calendario_ruta(void) {
     const char *e = getenv("LINO_CALENDARIO");
@@ -22,6 +27,11 @@ const char *lino_calendario_ruta(void) {
 static const char *ruta_config(void) {
     const char *e = getenv("LINO_INICIO");
     return e ? e : "/mnt/us/lino/config/inicio.tsv";
+}
+
+static const char *ruta_accesos(void) {
+    const char *e = getenv("LINO_ACCESOS");
+    return e ? e : "/mnt/us/lino/config/accesos.tsv";
 }
 
 static void asegurar_carpetas(void) {
@@ -155,6 +165,7 @@ static void leer_config(void) {
 void lino_datos_iniciar(void) {
     leer_config();
     lino_eventos_leer();
+    leer_accesos();
 }
 
 int lino_calendario_variante(void) { return variante; }
@@ -174,4 +185,86 @@ void lino_calendario_fijar_variante(int v) {
     fprintf(f, "1\tcalendario\t%s\n", variante_nombre(variante));
     fclose(f);
     if (rename(tmp, ruta) != 0) { remove(ruta); rename(tmp, ruta); }
+}
+
+static const char *ACCESOS_DEFECTO[] = {"biblia", "folio", "documentos", "calendario"};
+
+static void leer_accesos(void) {
+    n_accesos = 0;
+    FILE *f = fopen(ruta_accesos(), "r");
+    if (!f) {
+        int n = (int)(sizeof ACCESOS_DEFECTO / sizeof ACCESOS_DEFECTO[0]);
+        for (int i = 0; i < n && i < LINO_MAX_ACCESOS; i++)
+            snprintf(accesos[n_accesos++], LINO_TAM_ACCESO_ID, "%s", ACCESOS_DEFECTO[i]);
+        return;
+    }
+    char linea[128];
+    while (fgets(linea, sizeof linea, f) && n_accesos < LINO_MAX_ACCESOS) {
+        linea[strcspn(linea, "\r\n")] = 0;
+        char *p = linea;
+        while (*p == ' ' || *p == '\t') p++;
+        char *fin = p + strlen(p);
+        while (fin > p && (fin[-1] == ' ' || fin[-1] == '\t')) *--fin = 0;
+        if (!*p || *p == '#') continue;
+        int dup = 0;
+        for (int i = 0; i < n_accesos; i++) if (strcmp(accesos[i], p) == 0) dup = 1;
+        if (dup) continue;
+        snprintf(accesos[n_accesos++], LINO_TAM_ACCESO_ID, "%.23s", p);
+    }
+    fclose(f);
+}
+
+static void guardar_accesos(void) {
+    asegurar_carpetas();
+    const char *ruta = ruta_accesos();
+    char tmp[512];
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", ruta) >= (int)sizeof tmp) return;
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    fprintf(f, "# Lino accesos directos - un id por linea\n");
+    for (int i = 0; i < n_accesos; i++) fprintf(f, "%s\n", accesos[i]);
+    fclose(f);
+    if (rename(tmp, ruta) != 0) { remove(ruta); rename(tmp, ruta); }
+}
+
+int lino_accesos_total(void) { return n_accesos; }
+
+const char *lino_acceso_id(int i) {
+    return i >= 0 && i < n_accesos ? accesos[i] : NULL;
+}
+
+void lino_acceso_quitar(int i) {
+    if (i < 0 || i >= n_accesos) return;
+    for (int j = i; j + 1 < n_accesos; j++) memcpy(accesos[j], accesos[j + 1], LINO_TAM_ACCESO_ID);
+    n_accesos--;
+    guardar_accesos();
+}
+
+void lino_acceso_mover(int i, int delta) {
+    int j = i + delta;
+    if (i < 0 || i >= n_accesos || j < 0 || j >= n_accesos) return;
+    char tmp[LINO_TAM_ACCESO_ID];
+    memcpy(tmp, accesos[i], LINO_TAM_ACCESO_ID);
+    memcpy(accesos[i], accesos[j], LINO_TAM_ACCESO_ID);
+    memcpy(accesos[j], tmp, LINO_TAM_ACCESO_ID);
+    guardar_accesos();
+}
+
+void lino_acceso_reasignar(int i, const char *id) {
+    if (i < 0 || i >= n_accesos || !id || !id[0]) return;
+    char nuevo[LINO_TAM_ACCESO_ID];
+    snprintf(nuevo, sizeof nuevo, "%.23s", id);
+    for (int j = 0; j < n_accesos; j++) {
+        if (j != i && strcmp(accesos[j], nuevo) == 0) {
+            /* La app ya estaba en otro lugar: intercambiar posiciones. */
+            char viejo[LINO_TAM_ACCESO_ID];
+            memcpy(viejo, accesos[i], LINO_TAM_ACCESO_ID);
+            snprintf(accesos[i], LINO_TAM_ACCESO_ID, "%s", nuevo);
+            snprintf(accesos[j], LINO_TAM_ACCESO_ID, "%s", viejo);
+            guardar_accesos();
+            return;
+        }
+    }
+    snprintf(accesos[i], LINO_TAM_ACCESO_ID, "%s", nuevo);
+    guardar_accesos();
 }
