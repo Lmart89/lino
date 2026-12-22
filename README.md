@@ -61,6 +61,13 @@ ajustes rápidos.
   alta/baja de eventos. Incluye un widget en la página Agenda con tres tamaños (2×2, 4×2 y
   4×4) y modo **Organizar** para cambiar el tamaño; los eventos y la variante se guardan en
   `/mnt/us/lino/data/calendario.tsv` y `/mnt/us/lino/config/inicio.tsv`.
+- **Teclado general de BSH-LVGL:** el diálogo de Nuevo evento usa el mismo teclado en pantalla
+  de BSH-LVGL, portado como módulo reutilizable `lino_teclado.c/.h`: QWERTY español con ñ,
+  mayúsculas automáticas al empezar frase, bloqueo de mayúsculas, capas **123** y **#+=**,
+  variantes acentuadas al mantener una letra, borrado sostenido y espacio inteligente.
+  Sustituye al teclado genérico `lv_keyboard` de LVGL; su API (`kt_crear`, `kt_set_campo`,
+  `kt_liberar`) queda disponible para cualquier otra entrada de texto de las apps de Lino.
+  Hoy la única entrada de texto de la interfaz es el título de Nuevo evento.
 - **Panel deslizable:** se abre tocando la barra superior o deslizando hacia abajo desde ella.
   - Wi-Fi, Luz, Reposo y Refrescar. Luz alterna entre apagado y el último brillo usado.
   - **Brillo de 0 a 24** (`flIntensity`): deslizador continuo y botones **−** / **+** que
@@ -182,7 +189,7 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.3**: 994.592 bytes, md5 `89b518441e42f54d914ec4d85d9358b2`.
+Build actual **Lino 0.3**: 1.001.888 bytes, md5 `9b7d0f1f81e4e33be261586028b689f4`.
 Supervisor `lino.sh`: md5 `95b87170418035f8e1224876f1f0af5d`; escáner de fondos
 `lino_fondos.py`: md5 `75364ba352715e2b3392e655e449d267`; escáner de lanzadores
 `lino_lanzadores.py`: md5 `a3974aa1e2d2992d7f5fd92646253bda`.
@@ -217,6 +224,13 @@ Supervisor `lino.sh`: md5 `95b87170418035f8e1224876f1f0af5d`; escáner de fondos
   los limpia siempre antes de construir otra página. Los selectores de fondos difieren además
   el cambio de página con `lv_async_call`, fuera del evento de toque.
 
+**Teclado BSH-LVGL verificado en el PW3** el 22 de diciembre de 2026 (build de 1.001.888 bytes,
+md5 `9b7d0f1f81e4e33be261586028b689f4`): se abrió Calendario → Nuevo evento y se vio el teclado
+BSH-LVGL en lugar del teclado genérico. Con toques reales se escribieron `F`, `E` y espacio
+(el campo mostró `Fe `, con mayúscula inicial automática y cambio a minúsculas); se abrió la
+capa **123** con números/signos y se volvió con **ABC**; se cerró el diálogo sin guardar y no
+quedó ningún evento de prueba. Lino siguió vivo tras cerrar.
+
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la
 configuración (`config/inicio.tsv`). La prueba física completa de alta/baja de eventos sigue
@@ -249,6 +263,7 @@ Pendiente / mejoras abiertas:
 ├─ lino_lanzadores.py       escáner de Documentos (.sh → nombre, icono PNG → A8)
 ├─ lino_fondos.c / .h       imágenes L8 de fondo y screensaver elegidas
 ├─ lino_fondos.py           recorta/aclara fondos del usuario y genera miniaturas .l8
+├─ lino_teclado.c / .h      teclado general portado de BSH-LVGL (botonera, variantes, capas)
 ├─ fondos_ejemplo/          set de fondos y screensavers de ejemplo
 ├─ main.c                   bucle runtime: pantalla, táctil, botones y powerd
 ├─ kindle_pantalla.c / .h   framebuffer/EPDC y refrescos de tinta

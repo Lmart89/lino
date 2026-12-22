@@ -16,6 +16,8 @@ int lino_panel_abierto(void);
 void lino_abrir_ajustes(void);
 void lino_abrir_acerca(void);
 void lino_abrir_fondos(const char *tipo);
+/* Abre Calendario y su diálogo de Nuevo evento (también para pruebas). */
+void lino_calendario_nuevo_evento(void);
 
 /* Inicio tipo tableta: dos páginas y cajón de aplicaciones. */
 void lino_ir_pagina(int n);

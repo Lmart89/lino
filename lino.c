@@ -17,6 +17,7 @@
 #include "lino_datos.h"
 #include "lino_lanzadores.h"
 #include "lino_fondos.h"
+#include "lino_teclado.h"
 
 #define TINTA       lv_color_hex(0x111111)
 #define BLANCO      lv_color_white()
@@ -1582,6 +1583,7 @@ static void cal_dlg_hora_cb(lv_event_t *e) {
 }
 
 static void cal_dlg_cerrar(void) {
+    kt_liberar();
     if (cal_dialogo) { lv_obj_delete(cal_dialogo); cal_dialogo = NULL; }
     cal_dlg_ta = NULL;
     cal_dlg_hora_lbl = NULL;
@@ -1602,6 +1604,17 @@ static void cal_dlg_guardar_cb(lv_event_t *e) {
     if (!lino_evento_agregar(fecha, hora, t, "")) { avisar("No se pudo guardar el evento"); return; }
     cal_dlg_cerrar();
     calendario_refrescar();
+}
+
+static void cal_dlg_enter_async(void *p) {
+    (void)p;
+    cal_dlg_guardar_cb(NULL);
+}
+
+static void cal_dlg_enter_cb(lv_event_t *e) {
+    (void)e;
+    /* Diferido para no destruir el teclado dentro de su propio evento. */
+    lv_async_call(cal_dlg_enter_async, NULL);
 }
 
 static void cal_dialogo_abrir(void) {
@@ -1684,25 +1697,22 @@ static void cal_dialogo_abrir(void) {
 
     texto_en(cal_dialogo, f_texto, "El evento se guarda en la fecha seleccionada.", U(52), U(530), GRIS_2);
 
-    cal_dlg_kb = lv_keyboard_create(cal_dialogo);
-    lv_obj_set_size(cal_dlg_kb, W, U(470));
+    /* Teclado general portado de BSH-LVGL (distribución Folio, botonera LVGL).
+       Montserrat 28 es el respaldo para los símbolos ⇧ ⌫ ↵. */
+    lv_font_t *letra_kb = (lv_font_t *)f_peq;
+    lv_font_t *especial_kb = (lv_font_t *)f_app;
+    if (!letra_kb->fallback) letra_kb->fallback = &lv_font_montserrat_28;
+    if (!especial_kb->fallback) especial_kb->fallback = &lv_font_montserrat_28;
+    cal_dlg_kb = kt_crear(cal_dialogo, letra_kb, especial_kb);
     lv_obj_align(cal_dlg_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_keyboard_set_mode(cal_dlg_kb, LV_KEYBOARD_MODE_TEXT_LOWER);
-    lv_keyboard_set_textarea(cal_dlg_kb, cal_dlg_ta);
-    lv_obj_set_style_bg_opa(cal_dlg_kb, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(cal_dlg_kb, lv_color_hex(0xECECEC), 0);
-    lv_obj_set_style_border_width(cal_dlg_kb, 0, 0);
-    lv_obj_set_style_pad_all(cal_dlg_kb, U(6), 0);
-    /* Montserrat 28 trae los símbolos del teclado (borrar, mayúsculas, OK…). */
-    lv_obj_set_style_text_font(cal_dlg_kb, &lv_font_montserrat_28, 0);
-    lv_obj_set_style_bg_opa(cal_dlg_kb, LV_OPA_COVER, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(cal_dlg_kb, BLANCO, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(cal_dlg_kb, TINTA, LV_PART_ITEMS);
-    lv_obj_set_style_radius(cal_dlg_kb, U(8), LV_PART_ITEMS);
-    lv_obj_set_style_border_width(cal_dlg_kb, U(1), LV_PART_ITEMS);
-    lv_obj_set_style_border_color(cal_dlg_kb, LINEA, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(cal_dlg_kb, PULSO, LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_add_event_cb(cal_dlg_kb, cal_dlg_enter_cb, LV_EVENT_READY, NULL);
+    kt_set_campo(cal_dlg_kb, cal_dlg_ta);
     kp_limpiar();
+}
+
+void lino_calendario_nuevo_evento(void) {
+    cal_app_abrir();
+    cal_dialogo_abrir();
 }
 
 /* --- Organizar: tamaño del widget de calendario --------------------- */
@@ -1887,7 +1897,7 @@ static void dock_acerca(void) { lino_abrir_acerca(); }
 static void dock_din_biblia(void) { al_abrir_biblia(NULL); }
 static void dock_din_folio(void) { al_abrir_folio(NULL); }
 static void dock_din_documentos(void) { al_salir_kindle(NULL); }
-static void dock_din_calendario(void) { cal_app_abrir(); cal_dialogo_abrir(); }
+static void dock_din_calendario(void) { lino_calendario_nuevo_evento(); }
 static void dock_din_ajustes(void) { lino_abrir_ajustes(); }
 static void dock_din_acerca(void) { lino_abrir_acerca(); }
 

@@ -135,9 +135,10 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 - **App:** cabecera con atrás, título, **Hoy**, mes anterior/siguiente, rejilla mensual de
   7 columnas (5 o 6 semanas), día seleccionado y agenda del día. Botón **+ Agregar evento**
   y botón × por evento.
-- **Nuevo evento:** diálogo con fecha seleccionada, campo de título con teclado LVGL
-  monocromo, hora con **− 30 / + 30**, guardar y cancelar. El título se valida no vacío; la
-  nota queda vacía en esta versión.
+- **Nuevo evento:** diálogo con fecha seleccionada, campo de título con el **teclado general
+  de BSH-LVGL** (`lino_teclado.c/.h`), hora con **− 30 / + 30**, guardar y cancelar. El título
+  se valida no vacío; la nota queda vacía en esta versión. Pulsar ↵ en el teclado programa el
+  mismo Guardar de forma diferida (`lv_async_call`) para no destruir el teclado en su evento.
 - **Widgets:** Grande 4×4 (mes + agenda lateral + Agregar evento), Mediano 4×2 (tira semanal
   lunes-domingo + agenda del día) y Pequeño 2×2 (día grande + primer evento; toca para abrir
   la app). Puntos en días con eventos, círculo negro en el día seleccionado, flechas y Hoy
@@ -145,6 +146,29 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 - **Organizar:** hoja inferior con las tres variantes; se guarda en
   `/mnt/us/lino/config/inicio.tsv` (por defecto `grande`). Desde Inicio, Organizar muestra un
   aviso.
+
+### Teclado general (BSH-LVGL)
+
+- `lino_teclado.c/.h` es el teclado de BSH-LVGL (`teclado_kindle.c`, distribución/comportamiento
+  de Folio) portado como módulo de Lino. API: `kt_crear(padre, fuente_letras, fuente_especial)`,
+  `kt_set_campo(teclado, textarea)`, `kt_get_campo`, `kt_cerrar_globo()` y `kt_liberar()`.
+- QWERTY española (ñ), mayúscula automática al inicio de frase, ⇧ de una pulsación / bloqueo,
+  capas **123** y **#+=**, pulsación larga para variantes acentuadas (á, é, ¿, «»…), borrado
+  continuo/palabra con ⌫ mantenido, doble espacio → `. ` y arrastre en el espacio para mover el
+  cursor. Teclas monocromas con borde al pulsar y refresco parcial; el teclado entero se
+  repinta solo al cambiar de capa o mayúsculas. Las fuentes `f_peq`/`f_app` de Lino reciben
+  Montserrat 28 como respaldo para los símbolos ⇧ ⌫ ↵.
+- **Uso actual:** el diálogo **Calendario → Nuevo evento** (única entrada de texto de la
+  interfaz) lo crea y lo enlaza a su textarea con `kt_liberar()`/`kt_set_campo()`. Sustituye al
+  `lv_keyboard` genérico, que ya no se usa. Cualquier app o campo nuevo puede reutilizarlo con
+  esas tres llamadas; `kt_liberar()` se debe invocar al destruir la pantalla que lo contiene
+  (lo hace `cal_dlg_cerrar`) para limpiar los punteros globales y cerrar el globo de variantes.
+- **Prueba de host:** el teclado se ve en `<textarea>` Nuevo evento; enviando eventos de la
+  botonera se obtuvo el texto `ERR `. **Prueba real en PW3:** se abrió Nuevo evento desde
+  Calendario, se tecleó con toques reales F, E y espacio (`Fe `), se abrió la capa 123 y se
+  volvió con ABC, se cerró con X sin guardar (ningún evento de prueba) y Lino siguió vivo.
+  Capturas: `66_fase7_pw3_teclado_evento.png`, `67_fase7_pw3_teclado_escrito.png`,
+  `68_fase7_pw3_teclado_123.png` (y `69`/`70` del arnés).
 
 ### Panel deslizable
 
@@ -214,14 +238,14 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 2. compila los `.c` de `LVGL/src` en `obj/` y crea `obj/liblvgl.a` en paralelo;
 3. ejecuta `lino_iconos.py` para convertir los SVG de la interfaz en `obj/lino_iconos.c/.h`;
 4. enlaza `main.c`, `kindle_pantalla.c`, `lino.c`, `lino_datos.c`, `lino_lanzadores.c`,
-   `lino_fondos.c` y los iconos con `-static -s` para `arm-linux-musleabihf`, `cortex_a9`
-   (PW3/PW4/K4);
+   `lino_fondos.c`, `lino_teclado.c` y los iconos con `-static -s` para
+   `arm-linux-musleabihf`, `cortex_a9` (PW3/PW4/K4);
 5. copia las fuentes Inter, `lino.sh`, `lino_lanzadores.py`, `lino_fondos.py` y genera
    `salida/documents/Lino.sh`.
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(994.592 bytes, aproximadamente 971 KB, con la configuración actual), `salida/lino/lino.sh`,
+(1.001.888 bytes, aproximadamente 978 KB, con la configuración actual), `salida/lino/lino.sh`,
 `salida/lino/lino_lanzadores.py`, `salida/lino/lino_fondos.py`, `salida/lino/Inter-*.ttf` y
 `salida/documents/Lino.sh`.
 El escáner necesita Python 3 con Pillow en el Kindle (el PW3 lo tiene en `/usr/bin/python3`).
@@ -351,12 +375,21 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   contenedor desplazable. Tras el arreglo se repitieron las selecciones y se superó el ciclo
   del temporizador sin caídas.
 
+- **Teclado general BSH-LVGL (22 dic 2026):** build de **1.001.888 bytes**, md5
+  `9b7d0f1f81e4e33be261586028b689f4`. Se portó `teclado_kindle.c` de BSH-LVGL a
+  `lino_teclado.c/.h` y se reemplazó el `lv_keyboard` del diálogo Nuevo evento por
+  `kt_crear`/`kt_set_campo`; `kt_liberar` limpia el estado al cerrar el diálogo. En el PW3 se
+  abrió Calendario → Nuevo evento, se escribieron `F`, `E` y espacio con toques reales (`Fe `),
+  se cambió a la capa 123 y se volvió con ABC; se cerró la ventana sin guardar y Lino siguió
+  vivo. En el arnés se enviaron eventos de la botonera y el campo recibió `ERR `.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
 `51_fase5_pw3_gambatte_abierto.png` … `53_fase5_pw3_folio_vuelve_lino.png`, las capturas del
 arnés `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png` y las del PW3
-`60_fase6_pw3_inicio_limpio.png` … `65_fase6_pw3_inicio_geometria.png`; capturas del arnés de
+`60_fase6_pw3_inicio_limpio.png` … `65_fase6_pw3_inicio_geometria.png`, y
+`66_fase7_pw3_teclado_evento.png` … `70_fase7_host_teclado_escrito.png`; capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.

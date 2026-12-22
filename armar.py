@@ -162,7 +162,7 @@ def main():
 
     exe = os.path.join(DEST, "lino")
     propios = [os.path.join(AQUI, n) for n in ("main.c", "kindle_pantalla.c", "lino.c", "lino_datos.c",
-                                                "lino_lanzadores.c", "lino_fondos.c")]
+                                                "lino_lanzadores.c", "lino_fondos.c", "lino_teclado.c")]
     cmd = [ZIG, "cc", *CFLAGS, "-DMINUTOS_INACTIVO=1440", "-static", "-s", "-o", exe,
            *propios, os.path.join(OBJ, "lino_iconos.c"), lib, "-lm"]
     print("enlazando lino...")

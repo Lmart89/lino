@@ -353,9 +353,11 @@ Capturas reales del PW3: [`24_fase1_pw3_inicio.png`](capturas/24_fase1_pw3_inici
   mensual de 7 columnas (soporta 5 o 6 filas), selección de día, agenda del día, alta y baja
   de eventos. La agenda muestra hasta tres eventos con botón ×; si hay más indica «+N eventos
   más».
-- **Diálogo Nuevo evento:** fecha seleccionada, campo de título con teclado en pantalla LVGL
-  (estilo monocromo, Montserrat 28 para los símbolos del teclado), hora con −30/+30 en pasos
-  de media hora, **Guardar** y cancelar. Valida título no vacío y guarda en el día elegido.
+- **Diálogo Nuevo evento:** fecha seleccionada, campo de título con el **teclado general
+  portado de BSH-LVGL** (`lino_teclado.c/.h`, sustituye al teclado genérico de LVGL): QWERTY
+  española, mayúsculas automáticas, capas 123/#+=, variantes acentuadas y símbolos con
+  Montserrat 28 de respaldo. Hora con −30/+30 en pasos de media hora, **Guardar** y cancelar.
+  Valida título no vacío y guarda en el día elegido.
 - **Widget Calendario en Agenda:**
   - **Grande 4×4 (por defecto):** mes con cabecera y flechas + **agenda lateral** del día
     seleccionado, como en la imagen de referencia; botón **+ Agregar evento**.
@@ -495,6 +497,22 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
   prueba (punteros de Ajustes limpiados en `pagina_crear`). Se eligió `lago.png` para reposo;
   el reposo físico no se forzó. Capturas reales: `60_fase6_pw3_inicio_limpio.png` …
   `65_fase6_pw3_inicio_geometria.png`.
+
+### Teclado general de BSH-LVGL (aplicado el 22 dic 2026)
+
+- `lino_teclado.c/.h` es un port del `teclado_kindle.c` de BSH-LVGL: QWERTY española con ñ,
+  mayúscula automática al inicio de frase, ⇧ de una pulsación/bloqueo, capas **123** y **#+=**,
+  variantes acentuadas al mantener, borrado sostenido, doble espacio → `. ` y arrastre del
+  espacio para mover el cursor. Todo en botonera monocroma con refresco parcial.
+- API reutilizable: `kt_crear(padre, letra, especial)`, `kt_set_campo(teclado, textarea)`,
+  `kt_get_campo`, `kt_cerrar_globo()` y `kt_liberar()`. El teclado actual del diálogo Nuevo
+  evento es el único campo de texto de la interfaz; cualquier app nueva puede usar el mismo
+  módulo. `cal_dlg_cerrar` llama a `kt_liberar()`.
+- **Verificado en el PW3 (build de 1.001.888 bytes, md5
+  `9b7d0f1f81e4e33be261586028b689f4`):** se abrió Calendario → Nuevo evento; con toques reales
+  se escribió `Fe ` (F, E, espacio); se abrió la capa 123 y se volvió con ABC; se cerró el
+  diálogo con X sin guardar y Lino siguió vivo. Capturas: `66_fase7_pw3_teclado_evento.png`,
+  `67_fase7_pw3_teclado_escrito.png`, `68_fase7_pw3_teclado_123.png`; arnés: `69`, `70`.
 
 ### Fase 3 — Notas
 
