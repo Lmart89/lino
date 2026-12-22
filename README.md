@@ -113,6 +113,9 @@ Probado en **PW3 5.16.2.1.1**: inicio, panel por toque y por deslizamiento, cier
 deslizamiento, Ajustes, Acerca de, azulejo Luz, Borrado de notificaciones, lanzamiento desde
 la biblioteca, ida y vuelta a BSH-LVGL y salida a la biblioteca de Amazon.
 
+El build autónomo de este repositorio (874.600 bytes) se desplegó y pasó estas pruebas en el
+PW3 el 21 dic 2026.
+
 Pendiente / mejoras abiertas:
 
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el resto de combinaciones de brillo en el

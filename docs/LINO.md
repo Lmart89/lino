@@ -118,6 +118,11 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   y vuelve a Inicio. Capturas 04 y 05.
 - El acceso Kindle sale con código 0 y devuelve la biblioteca de Amazon con `awesome`, `cvm`
   y `JunoStatusBarDriver` activos.
+- **Build autónomo desplegado:** el 21 dic 2026 a las 22:25 se instaló el binario compilado
+  solo desde este repositorio (874.600 bytes, md5 `61d5967ad319c603557e3874203b39e6`) y se
+  comprobaron inicio, panel por toque y por deslizamiento, Ajustes desde el engranaje,
+  ida y vuelta a BSH-LVGL y salida normal a Amazon. El binario anterior quedó como
+  `/mnt/us/lvglprueba/lino.anterior`.
 
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `11_lanzado_desde_lanzador.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
