@@ -25,15 +25,20 @@ ajustes rápidos.
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
   parte inferior abre el cajón de aplicaciones; tocar o deslizar hacia abajo desde la barra
   superior abre el panel de control.
-- **Cajón de aplicaciones = launchers de Documentos:** al arrancar, Lino escanea los `.sh` de
-  `/mnt/us/documents` con `# Name:` y `# DontUseFBInk`. Excluye su propio `Lino.sh` y utilidades
-  sin esa marca (como `toggle-ads.sh`). Muestra **como máximo 5 iconos por fila**, con el icono
-  PNG incrustado en cada launcher (`# Icon:`), convertido a tinta y escalado a 160×240; si un
-  lanzador no trae icono usa uno genérico. En el PW3 actual lista nueve entradas: **Bible Study
-  Hub** (de `BSH-LVGL.sh`), **BSH Text Editor**, **Bible Study Hub** (de `BibleStudyHub.sh`),
-  **Consola**, **Folio Text Editor**, **KindleForge**, **LVGL Consola**, **GambatteK2** y
-  **KOReader ASAP**. Se cierra con la flecha atrás. Ya no hay chips de filtro ni registro
-  hardcodeado en el cajón.
+- **Cajón de aplicaciones = lanzadores de Documentos:** al arrancar, Lino escanea los `.sh` de
+  `/mnt/us/documents` con `# Name:` y `# DontUseFBInk` y **solo extrae su información**: nombre,
+  icono PNG (`# Icon:`) y la orden/directorio que contienen. No ejecuta el `.sh` original.
+  Excluye `Lino.sh` y utilidades sin esa marca (como `toggle-ads.sh`). Muestra **como máximo
+  5 iconos por fila**, con el icono real convertido a tinta y escalado a 160×240 (genérico si
+  el launcher no trae icono). En el PW3 lista nueve entradas: **Bible Study Hub** (de
+  `BSH-LVGL.sh`), **BSH Text Editor**, **Bible Study Hub** (de `BibleStudyHub.sh`), **Consola**,
+  **Folio Text Editor**, **KindleForge**, **LVGL Consola**, **GambatteK2** y **KOReader ASAP**.
+- **Lanzadores propios de Lino:** el escáner genera `cache/lanzadores/lanzar_XX.sh`, scripts
+  mínimos con `/bin/sh`, `cd` y `exec` de la app extraída (por ejemplo, `Folio Text Editor` →
+  `/mnt/us/folio-text-editor/start.sh --kual --asap`, o **GambatteK2** directamente a
+  `/mnt/us/extensions/gambatte-k2/gambatte-k2-armel`). Así se evita la lógica frágil del `.sh`
+  original. `KindleForge.sh` es un instalador con lógica compleja y conserva un perfil de
+  compatibilidad con su script; el resto usa el lanzador propio.
 - **Calendario:** app completa con rejilla mensual, navegación, selección de día, agenda y
   alta/baja de eventos. Incluye un widget en la página Agenda con tres tamaños (2×2, 4×2 y
   4×4) y modo **Organizar** para cambiar el tamaño; los eventos y la variante se guardan en
@@ -49,11 +54,12 @@ ajustes rápidos.
 - **Ajustes y Acerca de Lino.**
 - **Pantalla de reposo** propia (ya conectada a `powerd`, pendiente de validar en el PW3).
 - **Lanzamiento y vuelta a Lino:** al tocar una app del cajón, Lino pide
-  `launcher:/mnt/us/documents/<archivo>.sh` y sale con código 42. `lino.sh` valida la ruta,
-  ejecuta el propio launcher en su carpeta, espera a que la app termine (y, si el script se
-  desprendió de ella, un watchdog vigila los procesos nuevos hasta su cierre) y entonces vuelve
-  a pausar Amazon y relanzar Lino. **Documentos del Kindle** (acceso del dock) sigue saliendo a
-  la biblioteca de Amazon. Las rutas de cada app y la de Lino siguen separadas.
+  `launcher:/mnt/us/lino/cache/lanzadores/lanzar_XX.sh` y sale con código 42. `lino.sh` valida
+  la ruta, **reactiva la interfaz normal de Amazon antes de arrancar la app** (las apps GTK/X11
+  como GambatteK2 necesitan Xorg/awesome activos y `DISPLAY=:0.0`), ejecuta el lanzador propio
+  y espera a que la app cierre. Si el lanzador se desprende de su app, un watchdog vigila los
+  procesos nuevos y el estado de `awesome`. Al terminar vuelve a pausar Amazon y relanza Lino.
+  **Documentos del Kindle** (acceso del dock) sigue saliendo a la biblioteca de Amazon.
 - **Lanzador de biblioteca:** `Lino.sh` es un scriptlet de shell con su propio icono; en el PW3
   aparece como tarjeta **Lino** en «Desde tu biblioteca» de la pantalla de Inicio.
 
@@ -156,30 +162,35 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 ## Estado y próximos pasos
 
 Build actual **Lino 0.3**: 983.120 bytes, md5 `f32486836317907fefd9b601e9c72620`.
-Supervisor `lino.sh`: md5 `4f096871ae5e3535dcf3cc27d2f9f738`; escáner
-`lino_lanzadores.py`: md5 `ea11cf7f5d823a9a3ec15395ebbd0b11`.
+Supervisor `lino.sh`: md5 `96a2063c73fba789937c0d7eec122516`; escáner
+`lino_lanzadores.py`: md5 `a3974aa1e2d2992d7f5fd92646253bda`.
 
 Verificado en el **PW3** el 22 de diciembre de 2026:
 
 - Inicio con reloj, widget de Bible Study Hub, zona central vacía y dock de cuatro accesos.
 - Panel abierto con el gesto desde la barra superior; brillo `12/24` → `+` → `13` → `−` → `12`
   con `flIntensity` (pasos de 1 y rango 0–24).
-- Gesto de abajo hacia arriba abre el cajón. El escáner detectó **9 launchers** en
-  `/mnt/us/documents` y el cajón los mostró en una rejilla de **5 columnas** con sus iconos
-  PNG reales escalados a 160×240; `LVGL Consola` (sin `# Icon:`) usa el icono genérico.
-- **Folio Text Editor** se abrió desde su tarjeta del cajón (ejecutando el launcher de
-  Documentos), se cerró desde su propio menú y volvió a Lino. **Bible Study Hub** (`BSH-LVGL.sh`)
-  también se abrió desde el cajón y volvió a Lino tras cerrarlo; el supervisor volvió a pausar
-  Amazon en ambos casos.
-- El cajón ya no muestra Calendario, Ajustes ni Acerca de como apps: la lista corresponde a
-  los lanzadores de Documentos. Ajustes sigue en el engranaje del panel; Acerca de, dentro de
+- Gesto de abajo hacia arriba abre el cajón. El escáner detectó **9 launchers** y el cajón los
+  mostró en **5 columnas** con sus iconos PNG reales a 160×240; `LVGL Consola` (sin `# Icon:`)
+  usa el icono genérico.
+- **Lanzadores propios generados:** el manifiesto guarda para cada app su comando extraído
+  (`lanzar_00.sh` … `lanzar_08.sh`). Ocho van en perfil `directo`; `KindleForge` queda en
+  `compatibilidad` con su `.sh`.
+- **GambatteK2 abre y vuelve a Lino.** Antes fallaba porque su `.sh` llama al binario armel con
+  Gtk sin `DISPLAY` y sin la UI de Amazon activa. Ahora el lanzador propio ejecuta directamente
+  `gambatte-k2-armel`; `lino.sh` reactiva awesome/pillow/`DISPLAY=:0.0` antes de abrir la app.
+  Se vio la ventana de Gambatte (Open Game/Options/Fullscreen/Quit original), se pulsó **Quit**
+  y Lino volvió con el cajón y el táctil funcionando.
+- **Folio Text Editor** y **Bible Study Hub** también se abrieron desde el cajón usando sus
+  lanzadores propios generados (`lanzar_04.sh`, `lanzar_00.sh`) y volvieron a Lino al cerrarlos.
+- El cajón no muestra Calendario, Ajustes ni Acerca de como apps: la lista corresponde a los
+  lanzadores de Documentos. Ajustes sigue en el engranaje del panel; Acerca de, dentro de
   Ajustes; Calendario, en Agenda y en el acceso del dock.
 - Se mantienen el menú contextual de accesos (Quitar/Mover/Reasignar/Cancelar y acción
   dinámica), el recentrado y la persistencia en `/mnt/us/lino/config/accesos.tsv`.
-- Queda pendiente probar individualmente el resto de launchers (BSH Text Editor, BibleStudyHub
-  táctil, Consola, LVGL Consola, GambatteK2, KOReader ASAP y KindleForge). El supervisor ya
-  espera al proceso del lanzador y, si éste se desprende de su app, vigila los procesos nuevos
-  hasta que cierran.
+- Queda pendiente probar individualmente el resto de lanzadores (BSH Text Editor, BibleStudyHub
+  táctil, Consola, LVGL Consola, KOReader ASAP y KindleForge). El supervisor espera al proceso
+  del lanzador y, si éste se desprende de su app, vigila los procesos nuevos hasta que cierran.
 
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la

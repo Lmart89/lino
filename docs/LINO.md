@@ -55,22 +55,44 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 
 - `lino.sh` ejecuta `python3 /mnt/us/lino/lino_lanzadores.py` antes de arrancar Lino (y tras
   volver de una app). El escáner lee `# Name:`, `# DontUseFBInk` y `# Icon:
-  data:image/png;base64,...` de los lanzadores; convierte cada icono con Pillow a una máscara
-  A8 de 160×240 (tinta = luminancia invertida), preservando la proporción del original.
-- Deja las miniaturas y `manifest.tsv` en `/mnt/us/lino/cache/lanzadores/`. `lino_lanzadores.c`
-  carga el manifiesto en memoria al crear la interfaz; no hay iconos de apps de Documentos
-  compilados en el binario. Si un launcher no trae `# Icon:` se usa un icono genérico.
+  data:image/png;base64,...` de los lanzadores y **solo extrae información**: nombre, icono,
+  ruta y orden. Convierte cada icono con Pillow a una máscara A8 de 160×240 (tinta = luminancia
+  invertida), preservando la proporción del original. **No ejecuta el `.sh` original.**
+- **Información extraída:**
+  - En los lanzadores de una sola orden (`BSH-LVGL`, `BSH Text Editor`, `BibleStudyHub`,
+    `Consola`, `Folio Text Editor`, `LVGL Consola`, `KOReader ASAP`) toma el comando absoluto
+    y sus argumentos tal como aparecen.
+  - En `gambatte-k2.sh` (usa bash, sed y `$ARCH`) genera directamente
+    `/mnt/us/extensions/gambatte-k2/gambatte-k2-armel` o `-armhf` según exista
+    `/lib/ld-linux-armhf.so.3`; en este PW3 es **armel**. El script original no se usa.
+  - `KindleForge.sh` es un instalador con lógica compleja (sqlite, appmgrd): único perfil de
+    `compatibilidad` que conserva su `.sh`; el resto usa perfil `directo`.
+- Deja las miniaturas, `manifest.tsv` y **nuestros propios lanzadores** `lanzar_XX.sh` en
+  `/mnt/us/lino/cache/lanzadores/`. Cada uno es un script mínimo generado:
+  ```sh
+  #!/bin/sh
+  cd /mnt/us/extensions/gambatte-k2 || exit 1
+  exec /mnt/us/extensions/gambatte-k2/gambatte-k2-armel
+  ```
+  `lino_lanzadores.c` lee las cinco primeras columnas del manifiesto (lanzador generado,
+  nombre, icono, ancho, alto); las siguientes (origen, perfil, comando) son de diagnóstico.
+  No hay iconos de apps de Documentos compilados en el binario. Si un launcher no trae
+  `# Icon:` se usa un icono genérico.
 - En el PW3 del 22 dic 2026 hay **9 lanzadores**: `BSH-LVGL.sh` y `BibleStudyHub.sh` (ambos con
   `# Name: Bible Study Hub`, aparecen los dos), `BSHTextEditor.sh`, `Consola.sh`,
   `Folio Text Editor.sh`, `KindleForge.sh`, `LVGL Consola.sh` (sin icono propio),
   `gambatte-k2.sh` y `koreader.sh`.
-- Al tocar una tarjeta, Lino escribe `launcher:<ruta absoluta del .sh>` en `/tmp/lino_lanzar`
-  y sale con código 42. `lino.sh` valida que la ruta sea un `.sh` dentro de
-  `/mnt/us/documents/`, ejecuta el propio lanzador desde esa carpeta y espera su terminación.
-  Si el lanzador se desprende de su app, el watchdog observa los procesos nuevos y el estado
-  de `awesome`: cuando la app cierra o Amazon reanuda su interfaz, el bucle vuelve a pausar
-  Amazon y relanza Lino. Los destinos antiguos `bshlvgl`/`folio` se mapean a sus launchers de
-  Documentos para el dock y el widget; si faltara el archivo, hay un fallback a la ruta directa.
+- Al tocar una tarjeta, Lino escribe
+  `launcher:/mnt/us/lino/cache/lanzadores/lanzar_XX.sh` en `/tmp/lino_lanzar` y sale con
+  código 42. `lino.sh` valida que la ruta sea uno de nuestros `lanzar_*.sh`, **reactiva la
+  interfaz de Amazon (awesome, Juno, pillow, barra) y exporta `DISPLAY=:0.0` antes de ejecutar
+  la app**, y espera su terminación. Las apps GTK/X11 como GambatteK2 necesitan ese display y
+  el gestor de ventanas activo: con la UI pausada, el binario arrancaba pero su ventana no se
+  mapeaba y la pantalla se quedaba con el último fotograma de Lino.
+- Si el lanzador generado se desprende de su app, el watchdog observa procesos nuevos y el
+  estado de `awesome`; cuando la app cierra o Amazon reanuda la UI, el bucle vuelve a pausar
+  Amazon y relanza Lino. Los accesos heredados `bshlvgl`/`folio` del dock y del widget usan su
+  ruta directa histórica. `Documentos del Kindle` sigue saliendo con código 0 a la biblioteca.
 
 ### Calendario (Fase 2)
 
@@ -131,10 +153,11 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
   `isCharging`, `flIntensity`) y se interpreta con tolerancia a valores inesperados. `flIntensity`
   se guarda tal cual (0–24). Para desarrollo existe `LINO_DEMO=1` y
   `LINO_DEMO_ESTADO="wifi batería brillo"` (por ejemplo `1 94 12`).
-- **Lanzadores:** el protocolo general es `launcher:/mnt/us/documents/<archivo>.sh` en
-  `/tmp/lino_lanzar` y salida 42; `lino.sh` lo
-  ejecuta y vigila el cierre (ver «Lanzadores de Documentos»). También conserva los destinos
-  heredados `bshlvgl` y `folio`, que ahora apuntan a sus lanzadores de Documentos.
+- **Lanzadores:** el protocolo general es
+  `launcher:/mnt/us/lino/cache/lanzadores/lanzar_XX.sh` en `/tmp/lino_lanzar` y salida 42;
+  `lino.sh` ejecuta nuestro lanzador generado y vigila el cierre (ver «Lanzadores de
+  Documentos»). También conserva los destinos heredados directos `bshlvgl` y `folio` del
+  dock/widget.
   **Documentos del Kindle** (acceso del dock) sale con código 0 y devuelve la biblioteca stock.
 - **Accesos directos de Inicio:** `lino_datos.c/.h` lee y guarda hasta cinco ids en
   `/mnt/us/lino/config/accesos.tsv`; `LINO_ACCESOS` sustituye la ruta en pruebas de escritorio.
@@ -251,9 +274,23 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   heredando el `EVIOCGRAB` del táctil; se limpió el proceso huérfano y se comprobó después
   que el nuevo Lino toma el táctil correctamente. El resto de launchers no se abrió uno a uno.
 
+- **Lanzadores propios y arreglo de GambatteK2 (22 dic 2026, 08:46–08:54):** binario de
+  983.120 bytes, md5 `f32486836317907fefd9b601e9c72620`; `lino.sh`
+  `96a2063c73fba789937c0d7eec122516`; `lino_lanzadores.py`
+  `a3974aa1e2d2992d7f5fd92646253bda`. El escáner generó `lanzar_00.sh`…`lanzar_08.sh` con
+  comando extraído (ocho directos, KindleForge en compatibilidad). **GambatteK2** abrió su
+  ventana real desde el cajón, se pulsó **Quit** y Lino volvió con el táctil funcionando.
+  Antes fallaba con `Gtk-WARNING: cannot open display` (el `.sh` ejecutaba bash y el binario no
+  recibía `DISPLAY`); después, manteniendo la UI pausada, el proceso vivía pero la ventana no
+  se mapeaba. La solución es ejecutar directamente `gambatte-k2-armel` y reactivar
+  awesome/pillow/`DISPLAY=:0.0` antes de lanzar. También se volvieron a probar **Folio Text
+  Editor** (`lanzar_04.sh`) y **Bible Study Hub** (`lanzar_00.sh`) con este flujo: abren y
+  vuelven a Lino. Queda pendiente el resto de launchers.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
-`38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png` y
-`48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`; capturas del arnés
+`38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
+`48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png` y
+`51_fase5_pw3_gambatte_abierto.png` … `53_fase5_pw3_folio_vuelve_lino.png`; capturas del arnés
 de Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.
@@ -265,16 +302,16 @@ prototipo; no forman parte del binario.
 - **Reposo/despertar, Reposo y Wi-Fi real sin validar en aparato.** Están implementados, pero
   no se probaron para no dejar el Kindle sin conexión o dormido durante las pruebas.
 - **Solo PW3 probado con táctil.** PW4/K4 y la cruceta no se han validado; K4 no tiene táctil.
-- **Integración de apps parcial:** el cajón ya lista los lanzadores reales de Documentos y el
-  supervisor ejecuta cualquier `.sh` de esa carpeta con watchdog de cierre. Folio y BSH-LVGL
-  se probaron de ida y vuelta; quedan por validar individualmente BSH Text Editor,
-  BibleStudyHub táctil, Consola, LVGL Consola, GambatteK2, KOReader ASAP y KindleForge (este
-  último usa appmgrd y puede desprenderse del lanzador). Calendario, Ajustes y Acerca de Lino
-  siguen compilados dentro de `lino.c`; falta extraerlos a `/mnt/us/lino/apps/<id>/` con
-  manifiesto y lanzador propio para completar la modularidad y reducir el binario/RAM del
-  shell. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia el Kindle) no se
-  listan como aplicaciones. El dock mantiene su catálogo de accesos y «Documentos del Kindle»
-  como salida a la biblioteca de Amazon.
+- **Integración de apps parcial:** el cajón lista los lanzadores de Documentos mediante un
+  manifiesto de comando extraído y lanzadores propios generados; solo `KindleForge.sh` (un
+  instalador con lógica compleja) conserva su script como perfil de compatibilidad. Probados
+  de ida y vuelta: Folio Text Editor, Bible Study Hub y GambatteK2. Quedan por validar
+  individualmente BSH Text Editor, BibleStudyHub táctil, Consola, LVGL Consola, KOReader ASAP
+  y KindleForge. Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c`;
+  falta extraerlos a `/mnt/us/lino/apps/<id>/` para completar la modularidad y reducir el
+  binario/RAM del shell. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia
+  el Kindle) no se listan como aplicaciones. El dock mantiene su catálogo de accesos y
+  «Documentos del Kindle» como salida a la biblioteca de Amazon.
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.

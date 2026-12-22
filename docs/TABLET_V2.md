@@ -107,8 +107,9 @@ El cajón se abre con el gesto de abajo hacia arriba y se cierra con la flecha a
 usa **como máximo 5 iconos por fila**, sin chips de grupo. Cada icono es el PNG `# Icon:` del
 propio launcher (convertido a máscara A8 de 160×240 y mostrado en su marco), no un glifo
 elegido a mano; si el launcher no trae icono se usa uno genérico. El escaneo lo hace
-`lino_lanzadores.py` con Python/Pillow en cada arranque de Lino y deja `manifest.tsv` y las
-miniaturas en `cache/lanzadores/`.
+`lino_lanzadores.py` con Python/Pillow en cada arranque de Lino y deja `manifest.tsv`,
+miniaturas y **lanzadores propios generados** `lanzar_XX.sh` en `cache/lanzadores/`; el `.sh`
+original solo se lee, no se ejecuta (salvo el perfil de compatibilidad de KindleForge).
 
 ### 2.4 Marco de app y navegación
 
@@ -430,22 +431,38 @@ Requisitos de esta revisión y cómo quedan en el código:
    se convierte a gris/tinta y se guarda como máscara A8; Lino la pinta con su marco.
 3. **Tamaño de rejilla y máximo 5 por fila.** Las miniaturas se guardan a 160×240; el cajón
    usa cinco columnas. `LVGL Consola.sh` no trae `# Icon:` y recibe un icono genérico.
-4. **Lanzar y volver a Lino.** Lino escribe `launcher:<ruta>.sh` en `/tmp/lino_lanzar` y sale
-   con código 42. `lino.sh` valida la ruta, ejecuta el propio `.sh` en `/mnt/us/documents`,
-   espera su cierre y vigila con un watchdog si el lanzador se desprendió de la app (procesos
-   nuevos y estado de `awesome`). Después vuelve a pausar Amazon y relanzar Lino.
+4. **Nuestro propio lanzador y vuelta a Lino.** El escáner **no ejecuta los `.sh` de
+   Documentos**: extrae de ellos el nombre, el icono, el directorio y la orden con sus
+   argumentos, y genera `cache/lanzadores/lanzar_XX.sh` (`#!/bin/sh`, `cd`, `exec`). Lino pide
+   `launcher:/mnt/us/lino/cache/lanzadores/lanzar_XX.sh` y sale con código 42. `lino.sh`
+   valida la ruta, **reactiva la interfaz de Amazon (awesome/pillow/Juno) y exporta
+   `DISPLAY=:0.0`**, ejecuta el lanzador propio, espera el cierre de la app y, si ésta se
+   desprende, la vigila con el watchdog. Después vuelve a pausar Amazon y relanzar Lino.
+   Ocho lanzadores usan perfil `directo`; `KindleForge.sh` (instalador complejo con sqlite y
+   appmgrd) conserva un perfil `compatibilidad` con su script.
+
+**Corrección de GambatteK2 (22 dic 2026):** su `.sh` usa bash, `sed` y `$ARCH`; al ejecutarlo
+con la UI pausada fallaba con `Gtk-WARNING: cannot open display` (nuestro supervisor no tenía
+`DISPLAY`) y, tras pasar `DISPLAY`, el proceso vivía pero la ventana no se mapeaba porque
+awesome/pillow seguían pausados. El lanzador propio extrae la orden directa:
+`/mnt/us/extensions/gambatte-k2/gambatte-k2-armel` (el PW3 es armel: no existe
+`/lib/ld-linux-armhf.so.3`) y `lino.sh` reactiva la UI antes de abrirla. **Probado: la ventana
+de GambatteK2 abre desde el cajón; Quit cierra y Lino vuelve** con el táctil funcionando.
 
 **Pruebas en el PW3:** el escáner encontró los 9 lanzadores y el cajón se vio con sus iconos
-y cinco columnas. Folio Text Editor se abrió desde su tarjeta, se cerró desde su menú y volvió
-a Lino; Bible Study Hub (`BSH-LVGL.sh`) se abrió desde el cajón y volvió a Lino al cerrarlo.
-Queda pendiente probar uno a uno el resto de launchers (especialmente los basados en KOReader,
-GambatteK2 y KindleForge). Durante las pruebas hubo que limpiar un hijo huérfano
-`lipc-wait-event` que conservaba `EVIOCGRAB` tras matar Lino con SIGKILL; no es parte del flujo
-normal de cierre. Build: 983.120 bytes, md5 `f32486836317907fefd9b601e9c72620`.
+y cinco columnas. Con los lanzadores propios generados, **Folio Text Editor** (`lanzar_04.sh`),
+**Bible Study Hub** (`lanzar_00.sh`) y **GambatteK2** (`lanzar_07.sh`) abren desde el cajón y
+vuelven a Lino al cerrarse. Queda pendiente probar uno a uno el resto de launchers (BSH Text
+Editor, BibleStudyHub táctil, Consola, LVGL Consola, KOReader ASAP y KindleForge). Build:
+983.120 bytes, md5 `f32486836317907fefd9b601e9c72620`; `lino.sh`
+`96a2063c73fba789937c0d7eec122516`; `lino_lanzadores.py`
+`a3974aa1e2d2992d7f5fd92646253bda`.
 
 Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanzadores.png),
 [`49_fase4_pw3_folio_lanzador.png`](capturas/49_fase4_pw3_folio_lanzador.png),
-[`50_fase4_pw3_folio_vuelve_lino.png`](capturas/50_fase4_pw3_folio_vuelve_lino.png).
+[`50_fase4_pw3_folio_vuelve_lino.png`](capturas/50_fase4_pw3_folio_vuelve_lino.png),
+[`51_fase5_pw3_gambatte_abierto.png`](capturas/51_fase5_pw3_gambatte_abierto.png),
+[`52_fase5_pw3_gambatte_vuelve_lino.png`](capturas/52_fase5_pw3_gambatte_vuelve_lino.png).
 
 ### Fase 3 — Notas
 

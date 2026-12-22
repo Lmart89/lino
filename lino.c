@@ -2090,8 +2090,9 @@ static void cajon_lanzador_cb(lv_event_t *e) {
     if (!app || !app->ruta[0]) return;
     FILE *f = fopen(RUTA_LANZAR, "w");
     if (!f) { avisar("No se puede abrir la app"); return; }
-    /* Protocolo: el supervisor valida la ruta, ejecuta el propio .sh de
-       Documentos y, tras vigilar su cierre, pausa Amazon y relanza Lino. */
+    /* Protocolo: el supervisor valida y ejecuta nuestro lanzador generado
+       (cache/lanzadores/lanzar_XX.sh) y, tras vigilar el cierre de la app,
+       pausa Amazon y relanza Lino. */
     fprintf(f, "launcher:%s\n", app->ruta);
     fclose(f);
     codigo_salida = 42;

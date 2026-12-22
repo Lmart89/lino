@@ -12,6 +12,7 @@ import base64
 import io
 import os
 import re
+import shlex
 import sys
 
 from PIL import Image, ImageDraw, ImageOps
@@ -66,6 +67,55 @@ def _leer(ruta):
         return b""
 
 
+def _extraer_orden(datos, fn):
+    """Saca del launcher solo la orden y el directorio; nunca lo ejecuta.
+
+    - Los lanzadores de una sola orden (BSH, Folio, KOReader, Consola…)
+      aportan su comando absoluto y sus argumentos.
+    - GambatteK2 usa bash, sed y $ARCH; se lanza su binario directamente.
+    - Un script complejo (KindleForge, que además es instalador) se deja
+      como perfil de compatibilidad con su propio .sh.
+    """
+    if fn == "gambatte-k2.sh":
+        base = "/mnt/us/extensions/gambatte-k2"
+        arch = "armhf" if os.path.exists("/lib/ld-linux-armhf.so.3") else "armel"
+        return ([os.path.join(base, "gambatte-k2-" + arch)], base, "directo")
+
+    texto = datos.decode("utf-8", "replace").replace("\r\n", "\n")
+    lineas = []
+    for raw in texto.split("\n"):
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        lineas.append(s)
+    if len(lineas) == 1:
+        try:
+            argv = shlex.split(lineas[0], comments=True)
+        except ValueError:
+            argv = None
+        if argv and argv[0].startswith("/") and " " not in argv[0]:
+            return (argv, DOCS, "directo")
+    return ([os.path.abspath(os.path.join(DOCS, fn))], DOCS, "compatibilidad")
+
+
+def _escribir_lanzador(destino, fn, argv, cwd, perfil):
+    """Genera nuestro propio .sh: /bin/sh, ruta y argumentos extraídos."""
+    comando = " ".join(shlex.quote(a) for a in argv)
+    with open(destino, "w", encoding="utf-8", newline="\n") as f:
+        f.write("#!/bin/sh\n")
+        f.write("# Lino: lanzador propio generado desde %s (%s).\n" % (fn, perfil))
+        if perfil == "directo":
+            f.write("# No usa la lógica del .sh original; ejecuta directamente la app.\n")
+        else:
+            f.write("# Perfil de compatibilidad: script original (lanzador complejo).\n")
+        f.write("cd %s || exit 1\n" % shlex.quote(cwd))
+        f.write("exec %s\n" % comando)
+    try:
+        os.chmod(destino, 0o755)
+    except OSError:
+        pass
+
+
 def escanear():
     os.makedirs(CACHE, exist_ok=True)
     filas = []
@@ -106,12 +156,22 @@ def escanear():
         with open(os.path.join(CACHE, archivo_icono), "wb") as f:
             f.write(icono)
         nombres_usados.add(archivo_icono)
-        filas.append((os.path.abspath(os.path.join(DOCS, fn)), titulo, archivo_icono, ANCHO, ALTO))
+        argv, cwd, perfil = _extraer_orden(datos, fn)
+        archivo_lanzar = "lanzar_%02d.sh" % n
+        ruta_lanzar = os.path.join(CACHE, archivo_lanzar)
+        _escribir_lanzador(ruta_lanzar, fn, argv, cwd, perfil)
+        nombres_usados.add(archivo_lanzar)
+        ruta_origen = os.path.abspath(os.path.join(DOCS, fn))
+        # Las 5 primeras columnas son las que lee lino_lanzadores.c; las
+        # siguientes sirven para diagnóstico y para saber de dónde se extrajo.
+        filas.append((ruta_lanzar, titulo, archivo_icono, ANCHO, ALTO,
+                      ruta_origen, perfil, " ".join(argv)))
 
     # limpiar miniaturas antiguas que ya no correspondan
     try:
         for f in os.listdir(CACHE):
-            if f.endswith(".a8") and f not in nombres_usados:
+            if ((f.endswith(".a8") or (f.startswith("lanzar_") and f.endswith(".sh")))
+                    and f not in nombres_usados):
                 try:
                     os.remove(os.path.join(CACHE, f))
                 except OSError:
@@ -123,13 +183,13 @@ def escanear():
     tmp = manifiesto + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         f.write("# Lino lanzadores - generado por lino_lanzadores.py\n")
-        f.write("# ruta\tnombre\ticono\tAncho\tAlto\n")
+        f.write("# lanzador_lino\tnombre\ticono\tAncho\tAlto\torigen_sh\tperfil\tcomando\n")
         for r in filas:
             f.write("\t".join(str(x) for x in r) + "\n")
     os.replace(tmp, manifiesto)
     print("lanzadores: %d apps -> %s" % (len(filas), manifiesto))
     for r in filas:
-        print("  %s | %s" % (r[1], os.path.basename(r[0])))
+        print("  %s | %s | %s" % (r[1], os.path.basename(r[5]), r[6]))
 
 
 if __name__ == "__main__":

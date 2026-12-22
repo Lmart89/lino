@@ -59,7 +59,21 @@ estado_awesome() {
     awk '{print $3}' "/proc/${p_awesome}/stat" 2>/dev/null || echo "?"
 }
 
-# Ejecuta el .sh tal cual está en Documentos y espera a que la app cierre.
+reactivar_para_app() {
+    # Algunas apps (GambatteK2 es GTK/X11) necesitan que la interfaz normal
+    # de Amazon esté activa para que su ventana se mapee en Xorg. Lino ya
+    # salió; el lanzador propio corre con la UI normal y al volver se re-pausa.
+    killall -CONT cvm 2>/dev/null
+    killall -CONT awesome 2>/dev/null
+    killall -CONT JunoStatusBarDriver 2>/dev/null
+    lipc-set-prop com.lab126.powerd preventScreenSaver 0 2>/dev/null
+    lipc-set-prop com.lab126.pillow disableEnablePillow enable 2>/dev/null
+    lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId": "default_status_bar", "function": "nativeBridge.showMe();"}' 2>/dev/null
+    usleep 250000 2>/dev/null || sleep 1
+}
+
+# Ejecuta nuestro lanzador generado (runtime propio de Lino) y espera a que la
+# app cierre. El generador solo extrajo comando/argumentos del .sh original.
 # Si el lanzador vuelve antes que su app (por ejemplo, porque la arrancó con
 # appmgrd y se desprendió), el watchdog espera a los procesos nuevos que
 # aparecieron durante el lanzamiento. Solo después se reanuda la pausa de Lino.
@@ -67,8 +81,9 @@ ejecutar_lanzador() {
     ruta_lanzador="$1"
     log_apps="${DIR}/logs/lanzadores.log"
     pids_antes="/tmp/lino_pids_antes.$$"
+    reactivar_para_app
     listar_pids >"${pids_antes}"
-    ( cd /mnt/us/documents && "$ruta_lanzador" >>"${log_apps}" 2>&1 ) &
+    ( cd "${DIR}" && "$ruta_lanzador" >>"${log_apps}" 2>&1 ) &
     pid_lanzador=$!
     wait "${pid_lanzador}"
     log_local=$?
@@ -122,6 +137,8 @@ ejecutar_lanzador() {
 # Hora local (musl no lee /etc/localtime)
 TZ=$(date +%z | awk '{s=substr($0,1,1); printf "LOC%s%d:%s", (s=="-"?"+":"-"), substr($0,2,2)+0, substr($0,4,2)}')
 export TZ
+# Las apps GTK del Kindle (p. ej. GambatteK2) necesitan el display de Xorg.
+export DISPLAY="${DISPLAY:-:0.0}"
 
 while :; do
     # La app que acaba de salir (BSH, Folio/KOReader, …) pudo reanudar awesome,
@@ -139,22 +156,21 @@ while :; do
     ruta=""
     case "${app}" in
         launcher:*) ruta="${app#launcher:}" ;;
-        bshlvgl) ruta="/mnt/us/documents/BSH-LVGL.sh" ;;
-        folio) ruta="/mnt/us/documents/Folio Text Editor.sh" ;;
         *)
             ;;
     esac
     case "${ruta}" in
-        /mnt/us/documents/*.sh) ;;
+        /mnt/us/lino/cache/lanzadores/lanzar_*.sh) ;;
         *) ruta="" ;;
     esac
     if [ -n "${ruta}" ] && [ -f "${ruta}" ]; then
         ejecutar_lanzador "${ruta}"
     elif [ "${app}" = "bshlvgl" ]; then
-        # Compatibilidad si falta el lanzador de Documentos.
+        # Accesos heredados del dock/widget: ruta directa ya probada.
         ( cd "${BSH_DIR}" && ./bshlvgl >>"${BSH_DIR}/bshlvgl.log" 2>&1 )
         echo "app salida: $?" >>"${LOG}"
     elif [ "${app}" = "folio" ]; then
+        # Acceso heredado del dock/widget: ruta directa ya probada.
         ( cd /mnt/us/folio-text-editor && ./start.sh --kual --asap >>"${DIR}/logs/folio.log" 2>&1 )
         echo "app salida: $?" >>"${LOG}"
     else
