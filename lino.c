@@ -738,6 +738,9 @@ static void pagina_cerrar_cb(lv_event_t *e) {
 
 static lv_obj_t *pagina_crear(const char *titulo, int tipo) {
     if (pagina) { lv_obj_delete(pagina); pagina = NULL; }
+    /* Las etiquetas de estado de Ajustes dejan de existir con su página. Si no
+       se limpian, el temporizador de 20 s intenta actualizarlas ya liberadas. */
+    aj_wifi_val = aj_brillo_val = NULL;
     pagina_tipo = tipo;
     pagina = caja_clic(lv_layer_top());
     lv_obj_set_size(pagina, W, H);
@@ -799,12 +802,21 @@ static lv_obj_t *pagina_fila(lv_obj_t *p, int y, const lv_image_dsc_t *ic, const
 
 static char fondo_selector_tipo[12];
 
+static void fondo_volver_ajustes_async(void *p) {
+    (void)p;
+    lino_abrir_ajustes();
+}
+
 static void fondo_elegir_cb(lv_event_t *e) {
     LinoFondo *f = lv_event_get_user_data(e);
     if (f) lino_fondo_elegir(f->tipo, f->archivo);
     else lino_fondo_elegir(fondo_selector_tipo, "");
     if (strcmp(fondo_selector_tipo, "inicio") == 0) fondo_actualizar_raiz();
-    lino_abrir_ajustes();
+    /* El selector vive en un contenedor desplazable y el toque acaba de
+       pulsarlo: reconstruir la página dentro del propio evento dejaría
+       punteros vivos de LVGL al contenedor borrado. Se difiere al siguiente
+       ciclo del bucle de eventos. */
+    lv_async_call(fondo_volver_ajustes_async, NULL);
 }
 
 void lino_abrir_fondos(const char *tipo) {
@@ -889,8 +901,9 @@ void lino_abrir_fondos(const char *tipo) {
     kp_limpiar();
 }
 
-static void al_ajuste_fondo(lv_event_t *e) { (void)e; lino_abrir_fondos("inicio"); }
-static void al_ajuste_reposo(lv_event_t *e) { (void)e; lino_abrir_fondos("reposo"); }
+static void fondo_abrir_async(void *p) { lino_abrir_fondos((const char *)p); }
+static void al_ajuste_fondo(lv_event_t *e) { (void)e; lv_async_call(fondo_abrir_async, "inicio"); }
+static void al_ajuste_reposo(lv_event_t *e) { (void)e; lv_async_call(fondo_abrir_async, "reposo"); }
 
 void lino_abrir_ajustes(void) {
     lino_cerrar_cajon();
@@ -2658,3 +2671,4 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
     construir_inicio();
     lv_timer_create(reloj_tick, 20000, NULL);
 }
+

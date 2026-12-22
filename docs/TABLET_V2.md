@@ -487,6 +487,14 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
 - **Capturas del arnés:** `54_fase6_host_inicio_limpio.png`, `55_fase6_host_ajustes_fondos.png`,
   `56_fase6_host_selector_fondo.png`, `57_fase6_host_inicio_con_fondo.png`,
   `58_fase6_host_agenda_con_fondo.png`, `59_fase6_host_reposo_con_fondo.png`.
+- **Verificado en el PW3 (22 dic 2026, build 994.592 bytes, md5
+  `89b518441e42f54d914ec4d85d9358b2`):** Inicio limpio y dock ampliado; Ajustes con las dos
+  filas nuevas; selección de `amanecer.png` visible en Inicio y Agenda; «Sin imagen» vuelve al
+  blanco; cambio a `geometria.png` y vuelta a `amanecer.png`; la selección persiste al
+  relanzar y el temporizador de 20 s ya no provoca el segfault que apareció en la primera
+  prueba (punteros de Ajustes limpiados en `pagina_crear`). Se eligió `lago.png` para reposo;
+  el reposo físico no se forzó. Capturas reales: `60_fase6_pw3_inicio_limpio.png` …
+  `65_fase6_pw3_inicio_geometria.png`.
 
 ### Fase 3 — Notas
 

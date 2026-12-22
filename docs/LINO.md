@@ -221,7 +221,7 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(994.496 bytes, aproximadamente 971 KB, con la configuración actual), `salida/lino/lino.sh`,
+(994.592 bytes, aproximadamente 971 KB, con la configuración actual), `salida/lino/lino.sh`,
 `salida/lino/lino_lanzadores.py`, `salida/lino/lino_fondos.py`, `salida/lino/Inter-*.ttf` y
 `salida/documents/Lino.sh`.
 El escáner necesita Python 3 con Pillow en el Kindle (el PW3 lo tiene en `/usr/bin/python3`).
@@ -330,24 +330,34 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   Editor** (`lanzar_04.sh`) y **Bible Study Hub** (`lanzar_00.sh`) con este flujo: abren y
   vuelven a Lino. Queda pendiente el resto de launchers.
 
-- **Fondos personalizados e Inicio limpio — arnés de escritorio (22 dic 2026):** build de
-  994.496 bytes, md5 `913aed91321041e929a2b0aec31fc51c`; `lino.sh`
+- **Fondos personalizados e Inicio limpio (22 dic 2026):** build final de **994.592 bytes**,
+  md5 `89b518441e42f54d914ec4d85d9358b2`; `lino.sh`
   `95b87170418035f8e1224876f1f0af5d`; `lino_fondos.py`
-  `75364ba352715e2b3392e655e449d267`. Con imágenes de prueba en `fondos/` y
-  `fondos/reposo/`, se comprobó el Inicio sin textos de pie, con dock de 124 px y los dos
-  puntos encima; los 9 lanzadores y los 4 fondos se cargaron. En Ajustes se eligió
-  `prueba_amanecer` (quedó como `prueba_amanecer.png` en la fila Fondo de pantalla) y se vio
-  en Inicio y Agenda; se eligió `prueba_noche` como Imagen de reposo y `lino_dormir(1)` pintó
-  la imagen nocturna detrás de la tarjeta blanca con reloj/fecha. Falta desplegar y probar en
-  el PW3: la subida se cortó al dormirse el aparato y solo llegó a copiarse `lino.nuevo`; el
-  Lino anterior sigue activo.
+  `75364ba352715e2b3392e655e449d267`. En el arnés se cargaron 9 lanzadores y 4 fondos de
+  prueba, se eligieron fondo de Inicio y de reposo y `lino_dormir(1)` pintó la imagen nocturna
+  detrás de la tarjeta blanca con reloj/fecha. En el **PW3** se desplegó y comprobó: Inicio
+  limpio con dock de 124 px, glifo al 120 % y puntos encima; Ajustes con Fondo de pantalla e
+  Imagen de reposo; se eligió `amanecer.png` y se vio en Inicio y Agenda; **Sin imagen** volvió
+  al fondo blanco; se cambió a `geometria.png` y de nuevo a `amanecer.png`; tras varios ciclos
+  del temporizador de 20 s Lino seguía vivo y la selección persistió al relanzarlo. Se eligió
+  `lago.png` como Imagen de reposo. No se forzó un reposo real en el PW3 (para no dejarlo
+  dormido); el screensaver con imagen está validado en arnés.
+- **Fallo encontrado y corregido durante la prueba física:** al salir de Ajustes, los punteros
+  globales `aj_wifi_val`/`aj_brillo_val` seguían apuntando a etiquetas de la página ya borrada;
+  el temporizador de 20 s las actualizaba y Lino hacía segfault (pc en
+  `lv_label_set_text`/`lv_label_revert_dots`). `pagina_crear` ahora limpia esos punteros
+  siempre antes de construir otra página. Además los selectores de fondos difieren la vuelta
+  a Ajustes y la apertura con `lv_async_call`, fuera del evento de toque que destruye el
+  contenedor desplazable. Tras el arreglo se repitieron las selecciones y se superó el ciclo
+  del temporizador sin caídas.
 
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
-`51_fase5_pw3_gambatte_abierto.png` … `53_fase5_pw3_folio_vuelve_lino.png` y las capturas del
-arnés de esta revisión `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png`;
-capturas del arnés de Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
+`51_fase5_pw3_gambatte_abierto.png` … `53_fase5_pw3_folio_vuelve_lino.png`, las capturas del
+arnés `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png` y las del PW3
+`60_fase6_pw3_inicio_limpio.png` … `65_fase6_pw3_inicio_geometria.png`; capturas del arnés de
+Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.
 
@@ -358,10 +368,11 @@ prototipo; no forman parte del binario.
 - **Reposo/despertar, Reposo y Wi-Fi real sin validar en aparato.** Están implementados, pero
   no se probaron para no dejar el Kindle sin conexión o dormido durante las pruebas.
 - **Solo PW3 probado con táctil.** PW4/K4 y la cruceta no se han validado; K4 no tiene táctil.
-- **Fondos personalizados / nueva disposición del dock:** este build (994.496 bytes) solo se
-  ha validado en el arnés de escritorio. La subida al PW3 quedó incompleta al dormirse el
-  aparato; falta confirmar en tinta la legibilidad de fondos reales, la selección desde
-  Ajustes y el screensaver durante un reposo verdadero.
+- **Fondos personalizados / nueva disposición del dock:** validados en el PW3 para Inicio y
+  Agenda, Ajustes, cambio/borrado de fondo y persistencia. El screensaver con imagen se probó
+  con `lino_dormir(1)` en el arnés; falta verlo durante un reposo físico real. Las imágenes
+  de Inicio se aclaran automáticamente: fondos muy oscuros o con mucho contraste pueden perder
+  detalle.
 - **Integración de apps parcial:** el cajón lista los lanzadores de Documentos mediante un
   manifiesto de comando extraído y lanzadores propios generados; solo `KindleForge.sh` (un
   instalador con lógica compleja) conserva su script como perfil de compatibilidad. Probados

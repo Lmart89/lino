@@ -182,7 +182,7 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.3**: 994.496 bytes, md5 `913aed91321041e929a2b0aec31fc51c`.
+Build actual **Lino 0.3**: 994.592 bytes, md5 `89b518441e42f54d914ec4d85d9358b2`.
 Supervisor `lino.sh`: md5 `95b87170418035f8e1224876f1f0af5d`; escáner de fondos
 `lino_fondos.py`: md5 `75364ba352715e2b3392e655e449d267`; escáner de lanzadores
 `lino_lanzadores.py`: md5 `a3974aa1e2d2992d7f5fd92646253bda`.
@@ -198,11 +198,24 @@ Supervisor `lino.sh`: md5 `95b87170418035f8e1224876f1f0af5d`; escáner de fondos
 - Se repitieron las pruebas de lanzadores, dock y brillo del arnés: 9 lanzadores y 4 fondos
   cargados.
 
-**Pendiente en el PW3:** la subida del binario y de `lino_fondos.py` quedó a medias porque el
-Kindle se durmió (solo llegó a copiarse `lino.nuevo`; el Lino antiguo sigue activo). El
-despliegue y la prueba física de esta revisión (fondo en las dos páginas, opciones de Ajustes
-  y reposo) quedan para cuando se despierte el aparato. Las pruebas del build anterior
-  (lanzadores propios/GambatteK2, 983.120 bytes) están en `docs/LINO.md`.
+**Verificado en el PW3** el 22 de diciembre de 2026 (11:13–11:33):
+
+- Inicio limpio con dock de 124 px, glifo al 120 %, etiquetas a 24 px y los dos puntos encima;
+  Agenda conserva su pie con Organizar, ayuda y versión.
+- En Ajustes aparecen Fondo de pantalla e Imagen de reposo con las miniaturas `amanecer`,
+  `geometria` y `lago`. Se eligió `amanecer.png`, se vio el fondo en Inicio y Agenda, y se
+  guardó en `config/fondos.tsv`.
+- Se probó **Sin imagen** (vuelve al fondo blanco), se eligió `geometria.png`, se cambió de
+  nuevo a `amanecer.png` y tras superar varios ciclos del temporizador de 20 s Lino siguió
+  vivo. La selección de Inicio persiste al relanzar Lino.
+- Se eligió `lago.png` como Imagen de reposo; la renderización del screensaver con imagen se
+  validó en el arnés (no se forzó un reposo real durante las pruebas para no dejar el PW3
+  dormido). El PW3 queda con `amanecer.png` de fondo y `lago.png` como screensaver elegido.
+- **Corrección encontrada en la prueba física:** al cambiar de página desde Ajustes, los
+  punteros globales `aj_wifi_val`/`aj_brillo_val` seguían apuntando a etiquetas de la página
+  borrada; el temporizador de 20 s las actualizaba y Lino hacía segfault. Ahora `pagina_crear`
+  los limpia siempre antes de construir otra página. Los selectores de fondos difieren además
+  el cambio de página con `lv_async_call`, fuera del evento de toque.
 
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la
