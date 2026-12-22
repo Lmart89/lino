@@ -42,6 +42,10 @@ ajustes rápidos.
     [`fondos_ejemplo/`](fondos_ejemplo/).
 - **Dos páginas de inicio:** Inicio y **Agenda**, a la que se llega deslizando a la izquierda.
   Al pie: indicador de páginas, ayuda contextual y **Organizar**.
+- **Mini-apps add-on (Fase 0):** contrato v1 y SDK inicial en `sdk/` para apps separadas con
+  su propio binario y repositorio, descubiertas en `/mnt/us/lino/apps/<id>/`. La detección
+  automática en Lino llega en las fases 1–2; la ruta de las tres primeras apps es Calculadora,
+  KindlePad (icono propio, notas y teclado) y Archivos (solo lectura).
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
   parte inferior abre el cajón de aplicaciones; tocar o deslizar hacia abajo desde la barra
   superior abre el panel de control.
@@ -256,13 +260,16 @@ recomendada antes de dar la Fase 2 por cerrada al 100 %.
 
 Pendiente / mejoras abiertas:
 
-- **Modularidad completa:** la separación de datos ya existe (`lino_datos.c`) y las apps
-  externas se encadenan desde `lino.sh`, pero Calendario, Ajustes y Acerca de Lino aún se
-  compilan dentro de `lino.c`. El siguiente paso es sacar cada app a su ruta
-  `/mnt/us/lino/apps/<id>/` con un manifiesto y un lanzador propio, dejando en el binario
-  principal solo el shell (barra, Inicio, dock, gestos y panel). El cajón ya se alimenta de
-  los launchers de Documentos; falta ese paso para las apps internas.
-- **Fase 3 — Notas:** editor, teclado en pantalla y widget; después más herramientas.
+- **Mini-apps add-on (vía separada):** la **Fase 0** dejó el contrato `api = 1` en
+  [`docs/MINI_APPS.md`](docs/MINI_APPS.md), el SDK inicial en [`sdk/`](sdk/README.md), un
+  validador de paquetes, una plantilla compilable y pruebas. Las mini-apps tendrán su propio
+  código, repositorio y binario ARM en `/mnt/us/lino/apps/<id>/`; no se enlazan dentro de
+  `lino.c`. Ruta inicial: **Calculadora** (piloto), **KindlePad** (primer app de producto,
+  con icono propio, notas y teclado) y **Archivos** (explorador de solo lectura de
+  `/mnt/us`). Faltan las fases 1–2: detección automática, registro y lanzamiento con vuelta a
+  Lino.
+- **App interna:** Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c`;
+  no es requisito para los add-ons y se decidirá más adelante si se migran.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el comportamiento de brillo 0 y 24 en el
   aparato.
 - Pulir detalles visuales y de interacción (jerarquía, espaciados, iconos, transiciones sin
@@ -283,6 +290,7 @@ Pendiente / mejoras abiertas:
 ├─ lino_fondos.py           recorta/aclara fondos del usuario y genera miniaturas .l8
 ├─ lino_teclado.c / .h      teclado general portado de BSH-LVGL (botonera, variantes, capas)
 ├─ fondos_ejemplo/          set de fondos y screensavers de ejemplo
+├─ sdk/                     contrato de add-ons, validador, plantilla y pruebas (Fase 0)
 ├─ main.c                   bucle runtime: pantalla, táctil, botones y powerd
 ├─ kindle_pantalla.c / .h   framebuffer/EPDC y refrescos de tinta
 ├─ lino_iconos.py           SVG → C A8 (se ejecuta al compilar)

@@ -1,0 +1,8 @@
+# lino-app 1
+id          hola
+name        Hola Lino
+version     0.1.0
+api         1
+exec        bin/hola
+icon        icon.png
+summary     Plantilla mínima de add-on para Lino

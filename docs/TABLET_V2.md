@@ -177,6 +177,14 @@ la tipografía Inter; no se copian barras de color ni animaciones continuas de l
 
 ### 3.1 Modelo
 
+> **Actualización 22 dic 2026 — Fase 0 de add-ons.** Para las mini-apps nuevas se adopta el
+> contrato [`docs/MINI_APPS.md`](MINI_APPS.md) (`api = 1`): código y binarios ARM propios en
+> `/mnt/us/lino/apps/<id>/`, con manifiesto, icono PNG propio y SDK separado. Lino las
+> descubrirá automáticamente (fases 1–2) y las lanzará como proceso de primer plano con vuelta
+> a Lino. Las tres primeras apps son **Calculadora**, **KindlePad** (icono propio, notas y
+> teclado) y **Archivos** (explorador de solo lectura). El modelo de módulo C compilado que
+> sigue describe la base actual y queda como referencia; no es la vía de los add-ons nuevos.
+
 Una mini-app integrada es un módulo C registrado en una tabla estática. No es un proceso ni
 un plugin dinámico en la primera versión: eso evita problemas de ABI, permisos y memoria y
 permite compartir el mismo sistema visual.
@@ -515,6 +523,21 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
   `73_fase8_host_reasignar_iconos_apps.png`. Build de 1.005.056 bytes, md5
   `933a57b1cf761d6d5459252fd2d9ba69`.
 
+### Fase 0 — contrato de add-ons (22 dic 2026)
+
+- Nuevo documento normativo [`MINI_APPS.md`](MINI_APPS.md) para `api = 1`: paquete
+  `/mnt/us/lino/apps/<id>/` con `lino-app.tsv`, `exec` relativo ejecutable e `icon.png` cuadrado
+  propio; ciclo de vida con salida 42 y supervisor; variables `LINO_APP_*`; datos privados en
+  `data/apps/<id>/`; integración por oleadas (cajón, dock, widgets).
+- SDK inicial en `sdk/`: `include/lino_app.h`, `validar_paquete.py`, `plantilla/` (`id=hola`,
+  icono propio, fuente C, compilación ARM con Zig), `pruebas/test_contrato.py` y README.
+- Probado: 13 pruebas de contrato, plantilla ARM de 21.000 bytes validada con `OK: hola — Hola
+  Lino 0.1.0`. No se tocó el binario actual de Lino; la detección automática queda para las
+  fases 1–2.
+- Primeras apps: **Calculadora**, **KindlePad** (con icono propio, notas y teclado) y
+  **Archivos** (explorador de solo lectura de `/mnt/us`).
+
+
 ### Menú contextual flotante del dock (aplicado el 22 dic 2026)
 
 - La pulsación larga sobre un icono ya no despliega una hoja inferior: abre una **tarjeta
@@ -581,9 +604,10 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
 - **Primero vertical, luego horizontal.** El Calendario ejercita registro de app, datos,
   widget, edición y persistencia. Si funciona, añadir Notas o Calculadora es repetir el patrón,
   no rediseñar la shell.
-- **Apps integradas primero, procesos después.** Las mini-apps en el mismo binario dan un
-  aspecto coherente y no multiplican los problemas de memoria/tinta. Las externas siguen el
-  protocolo ya probado (un dueño de pantalla, salida 42).
+- **Apps integradas primero, procesos después (criterio histórico).** Las primeras apps
+  internas (Calendario) siguen compiladas en el binario. Desde la Fase 0 del 22 dic 2026 las
+  mini-apps nuevas (Calculadora, KindlePad, Archivos) siguen la vía de add-ons con binario
+  propio y contrato `api = 1`; reutilizan el protocolo de un dueño de pantalla y salida 42.
 - **El arranque al final.** Un fallo de UI se recupera volviendo a la biblioteca; un fallo de
   arranque deja el Kindle sin interfaz. Por eso el gancho de boot solo entra cuando el resto
   está estable y con retorno de emergencia.

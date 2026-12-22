@@ -446,11 +446,16 @@ prototipo; no forman parte del binario.
   instalador con lógica compleja) conserva su script como perfil de compatibilidad. Probados
   de ida y vuelta: Folio Text Editor, Bible Study Hub y GambatteK2. Quedan por validar
   individualmente BSH Text Editor, BibleStudyHub táctil, Consola, LVGL Consola, KOReader ASAP
-  y KindleForge. Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c`;
-  falta extraerlos a `/mnt/us/lino/apps/<id>/` para completar la modularidad y reducir el
-  binario/RAM del shell. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia
-  el Kindle) no se listan como aplicaciones. El dock mantiene su catálogo de accesos y
+  y KindleForge. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia el
+  Kindle) no se listan como aplicaciones. El dock mantiene su catálogo de accesos y
   «Documentos del Kindle» como salida a la biblioteca de Amazon.
+- **Mini-apps add-on — Fase 0 hecha, fases 1–2 pendientes:** contrato `api = 1` en
+  [`MINI_APPS.md`](MINI_APPS.md), SDK en `sdk/` (cabecera, validador, plantilla ARM y pruebas),
+  sin cambios en `lino.c` ni en el binario actual. Las apps tendrán código y binario propios en
+  `/mnt/us/lino/apps/<id>/`; faltan el escáner/registro, el lanzamiento `app:<id>` y la
+  integración en cajón. Calendario, Ajustes y Acerca de Lino siguen compilados dentro de
+  `lino.c` y no se migran en esta ruta. Primeras apps: **Calculadora**, **KindlePad** (icono
+  propio, notas, teclado) y **Archivos** (explorador de solo lectura de `/mnt/us`).
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.
