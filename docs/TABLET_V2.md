@@ -86,8 +86,10 @@ Una pantalla completa, con una rejilla de 4 columnas y grupos:
   Biblioteca Kindle, cada uno con una flecha/insignia que indica que cambia de app.
 
 Se abre desde el acceso **Apps** o deslizando hacia arriba desde el borde inferior de Inicio
-(excepto si empieza sobre un widget pulsable). El cajón tiene **buscador** más adelante; en la
-primera versión basta con una rejilla con todos los registros.
+(excepto si empieza sobre un widget pulsable). Una fila de chips —**Todas**, **Lino**,
+**Accesos**— filtra la rejilla, como en un cajón de Android. En la Fase 1 el registro contiene
+Ajustes, Acerca de, Bible Study Hub y Biblioteca Kindle; las demás entran con sus fases. El
+buscador llega más adelante.
 
 La rejilla de apps no es una lista de iconos dibujada a mano: se genera del registro de
 mini-apps. Añadir una app será registrarla y, si es externa, añadir su entrada al supervisor.
@@ -112,7 +114,39 @@ barras de estado ni cabeceras propias salvo que una app pida una vista especial.
 El panel actual se mantiene como **centro de control global** (Wi-Fi, brillo, reposo,
 refresco y notificaciones) y debe seguir accesible desde cualquier app. Ajustes pasa a ser una
 mini-app integrada con: Inicio (páginas, widgets, tamaños), Wi-Fi, Pantalla y brillo, Fecha y
-hora, Apps (registro), Actualizar pantalla, Acerca de Lino y Salir a la biblioteca.
+hora, Apps (registro), Actualizar pantalla, Acerca de Lino y Salir a la biblioteca. La tarjeta
+de brillo lleva **−** y **+** a los lados del deslizador para ajustar de un toque sin apuntar
+con precisión al tirador.
+
+### 2.6 Ideas tomadas de la imagen de referencia
+
+La imagen de concepto tipo Android para PW3 aportó varias ideas que ya forman parte de esta
+evolución:
+
+- **Barra superior con botón Inicio y hora centrada** en las apps, como referencia estable
+  para volver a la shell. En las páginas de inicio se conserva la barra actual con reloj,
+  campana y estado; el botón Inicio se incorporará al marco común de apps en la Fase 2.
+- **Chips de categorías en el cajón** de aplicaciones (`Todas`, `Lino`, `Accesos`), ya
+  implementados en la Fase 1.
+- **Brillo con − / +** alrededor de la barra, ya implementado en el panel.
+- **Calendario con agenda lateral:** además de la rejilla mensual, una columna con los
+  eventos del día seleccionado y un botón **Agregar evento**. En pantalla de tableta
+  (retrato 1072×1448) la agenda pasará debajo de la rejilla o a una columna estrecha según
+  la variante; se probará la distribución en tinta antes de fijarla.
+- **Notas con filtros** (`Todas`, `Notas`, `Destacadas`), acción principal **Nueva nota** y
+  posible vista dividida. Los filtros y destacadas entran en Fase 3; la vista dividida se
+  valora después.
+- **Ajustes agrupados** (Conexiones, Pantalla, Sistema, Acerca de) con filas y chevrons, en
+  lugar de una lista plana.
+- **Aplicaciones recientes / multitarea** con tarjetas y «Cerrar todo»: se deja para una fase
+  posterior, cuando haya varias apps integradas que lo justifiquen.
+- **Catálogo futuro de apps:** además de Calendario, Notas, Calculadora, Archivos y Ajustes,
+  la referencia sugiere Reloj, Navegador, Galería, Música/RSS y Lector. Navegador y medios
+  son interesantes, pero se priorizan primero las apps ligeras y 100 % locales para tinta y
+  batería.
+
+Se mantiene la paleta en escala de grises, los iconos de línea, las tarjetas redondeadas y
+la tipografía Inter; no se copian barras de color ni animaciones continuas de la referencia.
 
 ## 3. Mini-apps y widgets
 
@@ -249,16 +283,34 @@ cada fase debe seguir compilando para el PW3.
 Estado: completada y verificada en el PW3 (binario de 880.936 bytes, md5
 `d47bcb28566297906192ee42a8d63886`; `lino.sh` y el lanzador ya apuntan a `/mnt/us/lino/`).
 
-### Fase 1 — Shell: páginas y cajón de apps
+### Fase 1 — Shell: páginas y cajón de apps (implementada; en verificación)
 
-- Extraer el marco de app y la barra de estado; navegación atrás.
-- Página 0 → página 1 con deslizamiento horizontal, indicador de páginas y botón
-  **Organizar** (aún sin editar).
-- Cajón de apps generado desde un registro mínimo; Ajustes pasa a ser una mini-app.
-- Sin apps nuevas todavía: el objetivo es que la navegación y el estilo sean sólidos.
+- Página 0 — **Inicio:** reloj, Continuar, y ocho accesos: **Apps**, Calendario, Notas,
+  Ajustes / Biblia, Panel, Calculadora, Wi-Fi. Calendario, Notas y Calculadora avisan de que
+  llegan en las próximas fases.
+- Página 1 — **Agenda:** tarjeta de presentación del Calendario (la app y el widget real llegan
+  en la Fase 2) y ayuda para volver.
+- **Gestos horizontales** sobre zona libre: derecha→izquierda va a Agenda; izquierda→derecha
+  vuelve a Inicio. Deslizar hacia arriba en la página abre el cajón. Cambio de página con
+  refresco completo y sin animaciones; indicador de dos puntos y ayuda contextual al pie.
+- **Organizar** y los accesos aún sin app muestran un aviso de próxima fase.
+- **Cajón de apps** como capa sobre Inicio (la barra de estado sigue disponible): registro
+  mínimo con Ajustes, Acerca de, Bible Study Hub y Biblioteca Kindle; chips **Todas / Lino /
+  Accesos** que filtran la rejilla.
+- **Panel:** se añadieron **−** y **+** a los lados del deslizador de brillo.
+- Ajustes y Acerca de siguen siendo páginas de la shell (se abren desde el registro); la
+  navegación de vuelta funciona desde la flecha.
 
 **Prueba:** dos páginas con refresco limpio, ida y vuelta, sin toques perdidos ni fantasmas;
-deslizar arriba sigue abriendo el panel; abrir Ajustes desde el cajón y volver.
+deslizar arriba abre el cajón; filtros; abrir Ajustes desde el cajón y volver; − / + de brillo.
+
+Estado: compilada para ARM (892.424 bytes, md5
+`be601314c54a3fc9978697bf4d33073b`) y validada en el arnés de escritorio; el despliegue y la
+prueba física en el PW3 se anotan cuando el aparato esté despierto.
+
+Capturas del arnés: [`20_fase1_inicio.png`](capturas/20_fase1_inicio.png),
+[`21_fase1_agenda.png`](capturas/21_fase1_agenda.png),
+[`22_fase1_cajon.png`](capturas/22_fase1_cajon.png).
 
 ### Fase 2 — Vertical completa: Calendario
 

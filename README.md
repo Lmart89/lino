@@ -6,7 +6,7 @@ experiencia de tableta, con reloj, accesos directos, panel deslizable de notific
 ajustes rápidos.
 
 > **Nombre inicial:** Lino es el nombre provisional del proyecto hasta que se decida uno
-> definitivo. Estado actual: **prototipo 0.1**, funcionando en un Kindle PW3.
+> definitivo. Estado actual: **prototipo 0.2 (Fase 1)**, funcionando en un Kindle PW3.
 
 ![Inicio de Lino en un Kindle PW3](docs/capturas/01_inicio.png)
 
@@ -14,12 +14,20 @@ ajustes rápidos.
 
 - **Inicio limpio:** reloj grande, fecha en español, saludo y barra de estado con hora, Wi-Fi,
   batería y contador de notificaciones.
+- **Dos páginas de inicio:** Inicio (Apps, Calendario, Notas, Ajustes / Biblia, Panel,
+  Calculadora, Wi-Fi) y **Agenda**, a la que se llega deslizando a la izquierda. Al pie:
+  indicador de páginas, ayuda contextual y **Organizar**.
+- **Cajón de aplicaciones:** capa sobre Inicio abierta desde el acceso **Apps**, con chips
+  **Todas / Lino / Accesos** y un registro mínimo de aplicaciones (Ajustes, Acerca de, Bible
+  Study Hub y Biblioteca Kindle). Calendario, Notas y Calculadora son marcadores de las
+  próximas fases.
 - **Tarjeta Continuar:** abre Bible Study Hub si BSH-LVGL está instalado.
-- **Rejilla de accesos:** Biblia, Panel, Ajustes, Acerca de, Kindle (vuelve a la biblioteca de
-  Amazon), Refrescar, Reposo y Wi-Fi.
+- **Rejilla de accesos:** Apps, Calendario, Notas y Ajustes en la primera fila; Biblia, Panel,
+  Calculadora y Wi-Fi en la segunda.
 - **Panel deslizable:** se abre tocando la barra superior o deslizando hacia abajo desde ella.
   - Wi-Fi, Luz, Reposo y Refrescar.
-  - Brillo en cinco posiciones (0, 6, 12, 18, 24 de `flIntensity`).
+  - Brillo en cinco posiciones (0, 6, 12, 18, 24 de `flIntensity`), con **−** y **+** a los
+    lados del deslizador.
   - Notificaciones: borrar una o **Borrar todo**.
   - Engranaje para Ajustes y botón **Cerrar**.
 - **Notificaciones locales:** se leen de `/mnt/us/lino/data/notificaciones.tsv`

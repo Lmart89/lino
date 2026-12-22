@@ -475,6 +475,16 @@ static void slider_brillo_soltado(lv_event_t *e) {
     aplicar_brillo(est_brillo);
 }
 
+static void al_brillo_paso(lv_event_t *e) {
+    int delta = (int)(intptr_t)lv_event_get_user_data(e);
+    int v = est_brillo + delta;
+    if (v < 0) v = 0;
+    if (v > 4) v = 4;
+    if (v == est_brillo) return;
+    aplicar_brillo(v);
+    panel_actualizar();
+}
+
 static lv_obj_t *panel_tile(lv_obj_t *padre, int x, int y, const lv_image_dsc_t *ic,
                             const char *tit, const char *sub, lv_event_cb_t cb,
                             lv_obj_t **box, lv_obj_t **ico, lv_obj_t **lt, lv_obj_t **ls) {
@@ -651,8 +661,8 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_align(p_brillo_lbl, LV_ALIGN_TOP_RIGHT, -U(30), U(20));
     p_slider = lv_slider_create(br);
     lv_obj_remove_style_all(p_slider);
-    lv_obj_set_size(p_slider, U(900), U(18));
-    lv_obj_set_pos(p_slider, U(38), U(80));
+    lv_obj_set_size(p_slider, U(760), U(18));
+    lv_obj_set_pos(p_slider, U(96), U(80));
     lv_obj_set_ext_click_area(p_slider, U(34));
     lv_slider_set_range(p_slider, 0, 4);
     lv_slider_set_value(p_slider, est_brillo, LV_ANIM_OFF);
@@ -668,6 +678,13 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_set_style_pad_all(p_slider, U(18), LV_PART_KNOB);
     lv_obj_add_event_cb(p_slider, slider_brillo_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(p_slider, slider_brillo_soltado, LV_EVENT_RELEASED, NULL);
+    lv_obj_t *men = texto_en(br, f_panel_hora, "−", U(32), U(50), TINTA);
+    lv_obj_set_ext_click_area(men, U(30));
+    pulsable(men, al_brillo_paso, (void *)(intptr_t)-1);
+    lv_obj_t *mas = texto_en(br, f_panel_hora, "+", 0, U(50), TINTA);
+    lv_obj_align(mas, LV_ALIGN_TOP_RIGHT, -U(38), U(50));
+    lv_obj_set_ext_click_area(mas, U(30));
+    pulsable(mas, al_brillo_paso, (void *)(intptr_t)1);
 
     /* Notificaciones */
     texto_en(panel, f_peq, "Notificaciones", U(48), U(612), TINTA);
@@ -756,6 +773,7 @@ static lv_obj_t *pagina_fila(lv_obj_t *p, int y, const lv_image_dsc_t *ic, const
 }
 
 void lino_abrir_ajustes(void) {
+    lino_cerrar_cajon();
     if (panel) { lv_obj_delete(panel); panel = NULL; panel_hora = panel_fecha = NULL; }
     pagina_crear("Ajustes", 1);
     int y = U(136);
@@ -779,6 +797,7 @@ void lino_abrir_ajustes(void) {
 static void al_volver_acerca(lv_event_t *e) { (void)e; lino_abrir_ajustes(); }
 
 void lino_abrir_acerca(void) {
+    lino_cerrar_cajon();
     pagina_crear("Acerca de", 2);
     lv_obj_t *nom = texto(pagina, f_grande, "Lino");
     lv_obj_align(nom, LV_ALIGN_TOP_MID, 0, U(160));
@@ -825,12 +844,17 @@ void lino_abrir_acerca(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Pantalla de inicio                                                  */
+/* Inicio tipo tableta: páginas, gestos y cajón de apps                */
 /* ------------------------------------------------------------------ */
 
 static lv_obj_t *raiz;
 static lv_obj_t *lbl_reloj, *lbl_fecha, *lbl_saludo;
 static lv_obj_t *btn_badge;
+static lv_obj_t *hojas, *paginas[2], *puntos[2], *lbl_ayuda_pagina, *cajon;
+static lv_obj_t *cajon_lista, *cajon_chips[3];
+static int cajon_filtro;
+static int pagina_actual;
+static Gesto gesto_pagina = {0, 0, 0, 0};
 
 static void al_abrir_biblia(lv_event_t *e) {
     (void)e;
@@ -852,6 +876,43 @@ static void al_salir_kindle(lv_event_t *e) {
 static void al_abrir_panel_cb(lv_event_t *e) { (void)e; lino_mostrar_panel(); }
 static void al_abrir_ajustes_cb(lv_event_t *e) { (void)e; lino_abrir_ajustes(); }
 static void al_abrir_acerca_cb(lv_event_t *e) { (void)e; lino_abrir_acerca(); }
+static void al_abrir_cajon_cb(lv_event_t *e) { (void)e; lino_mostrar_cajon(); }
+static void al_calendario_cb(lv_event_t *e) { (void)e; avisar("Calendario: próxima fase"); }
+static void al_notas_cb(lv_event_t *e) { (void)e; avisar("Notas: próxima fase"); }
+static void al_calculadora_cb(lv_event_t *e) { (void)e; avisar("Calculadora: próxima fase"); }
+static void al_organizar_cb(lv_event_t *e) { (void)e; avisar("Organizar: próxima fase"); }
+
+static lv_obj_t *texto_centrado(lv_obj_t *p, const lv_font_t *f, const char *t, int y, lv_color_t c) {
+    lv_obj_t *l = texto_en(p, f, t, U(100), y, c);
+    lv_obj_set_width(l, W - U(200));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    return l;
+}
+
+static void gesto_pagina_cb(lv_event_t *e) {
+    Gesto *g = lv_event_get_user_data(e);
+    lv_event_code_t c = lv_event_get_code(e);
+    lv_indev_t *in = lv_indev_active();
+    if (!in) return;
+    lv_point_t pt;
+    lv_indev_get_point(in, &pt);
+    if (c == LV_EVENT_PRESSED) {
+        g->x0 = pt.x; g->y0 = pt.y; g->hecho = 0;
+    } else if (c == LV_EVENT_PRESSING) {
+        if (g->hecho) return;
+        int dx = pt.x - g->x0, dy = pt.y - g->y0;
+        if (abs(dx) > U(80) && abs(dx) > abs(dy) * 2) {
+            g->hecho = 1;
+            int destino = dx < 0 ? pagina_actual + 1 : pagina_actual - 1;
+            if (destino >= 0 && destino <= 1) lino_ir_pagina(destino);
+        } else if (dy < -U(90) && abs(dy) > abs(dx) * 2) {
+            g->hecho = 1;
+            lino_mostrar_cajon();
+        }
+    } else if (c == LV_EVENT_RELEASED) {
+        g->hecho = 0;
+    }
+}
 
 static void acceso_home(lv_obj_t *p, int cx, int y, const lv_image_dsc_t *ic,
                         const char *tit, int principal, lv_event_cb_t cb) {
@@ -871,23 +932,262 @@ static void acceso_home(lv_obj_t *p, int cx, int y, const lv_image_dsc_t *ic,
     lv_obj_set_pos(l, cx - U(116), y + U(134));
 }
 
-static void construir_inicio(void) {
-    if (raiz) { lv_obj_delete(raiz); raiz = NULL; }
-    lbl_reloj = lbl_fecha = lbl_saludo = NULL;
-    barra_hora = barra_wifi = barra_bat = barra_bat_ico = NULL;
-    btn_badge = NULL;
-    raiz = caja(lv_screen_active());
-    lv_obj_set_size(raiz, W, H);
-    lv_obj_set_style_bg_opa(raiz, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(raiz, BLANCO, 0);
+static void construir_pagina_inicio(lv_obj_t *p) {
+    char hb[16];
+    hora_hm(hb, sizeof hb);
+    time_t ss = time(NULL);
+    struct tm tmv;
+    localtime_r(&ss, &tmv);
+    char fb[80];
+    fecha_es(fb, sizeof fb);
 
-    /* Barra de estado: toda ella es la zona para deslizar el panel. */
-    lv_obj_t *bar = caja_clic(raiz);
-    lv_obj_set_pos(bar, 0, 0);
-    lv_obj_set_size(bar, W, U(78));
-    lv_obj_add_event_cb(bar, gesto_panel_cb, LV_EVENT_PRESSED, &gesto_barra);
-    lv_obj_add_event_cb(bar, gesto_panel_cb, LV_EVENT_PRESSING, &gesto_barra);
-    lv_obj_add_event_cb(bar, gesto_panel_cb, LV_EVENT_RELEASED, &gesto_barra);
+    lbl_reloj = texto_en(p, f_reloj, hb, U(52), U(96), TINTA);
+    lv_obj_set_style_text_letter_space(lbl_reloj, -U(2), 0);
+    lbl_fecha = texto_en(p, f_fecha, fb, U(56), U(264), GRIS);
+    lbl_saludo = texto_en(p, f_titulo2, saludo_hora(tmv.tm_hour), 0, U(266), GRIS);
+    lv_obj_align(lbl_saludo, LV_ALIGN_TOP_RIGHT, -U(56), U(266));
+
+    int bsh = bsh_instalado();
+    int y = U(344);
+    if (bsh) {
+        lv_obj_t *card = caja_clic(p);
+        lv_obj_set_pos(card, U(52), y);
+        lv_obj_set_size(card, U(968), U(146));
+        lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(card, TINTA, 0);
+        lv_obj_set_style_bg_color(card, TINTA_2, LV_STATE_PRESSED);
+        lv_obj_set_style_radius(card, U(30), 0);
+        pulsable(card, al_abrir_biblia, NULL);
+        lv_obj_t *cc = caja(card);
+        lv_obj_set_size(cc, U(86), U(86));
+        lv_obj_set_style_bg_opa(cc, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(cc, BLANCO, 0);
+        lv_obj_set_style_radius(cc, LV_RADIUS_CIRCLE, 0);
+        lv_obj_align(cc, LV_ALIGN_LEFT_MID, U(28), 0);
+        lv_obj_t *ci = imagen(cc, &li_book, TINTA);
+        lv_image_set_scale(ci, 160);
+        lv_obj_center(ci);
+        texto_en(card, f_micro, "CONTINUAR", U(138), U(22), lv_color_hex(0xBFBFBF));
+        texto_en(card, f_tarj_tit, "Bible Study Hub", U(138), U(46), BLANCO);
+        texto_en(card, f_texto, "Lectura y estudio · RV1960", U(138), U(98), lv_color_hex(0xC4C4C4));
+        lv_obj_t *go = imagen(card, &li_arrow, BLANCO);
+        lv_image_set_scale(go, 140);
+        lv_obj_align(go, LV_ALIGN_RIGHT_MID, -U(30), 0);
+        y += U(180);
+    }
+
+    int grid_y = bsh ? U(552) : U(390);
+    int col = (W - U(96)) / 4;
+    int cx0 = U(48) + col / 2;
+    acceso_home(p, cx0 + 0 * col, grid_y, &li_apps, "Apps", 1, al_abrir_cajon_cb);
+    acceso_home(p, cx0 + 1 * col, grid_y, &li_calendar, "Calendario", 0, al_calendario_cb);
+    acceso_home(p, cx0 + 2 * col, grid_y, &li_notes, "Notas", 0, al_notas_cb);
+    acceso_home(p, cx0 + 3 * col, grid_y, &li_settings, "Ajustes", 0, al_abrir_ajustes_cb);
+    int gy2 = grid_y + U(224);
+    acceso_home(p, cx0 + 0 * col, gy2, &li_book, "Biblia", 0, al_abrir_biblia);
+    acceso_home(p, cx0 + 1 * col, gy2, &li_bell, "Panel", 0, al_abrir_panel_cb);
+    acceso_home(p, cx0 + 2 * col, gy2, &li_calculadora, "Calculadora", 0, al_calculadora_cb);
+    acceso_home(p, cx0 + 3 * col, gy2, &li_wifi, "Wi-Fi", 0, al_wifi);
+}
+
+static void construir_pagina_agenda(lv_obj_t *p) {
+    texto_en(p, f_pag_tit, "Agenda", U(52), U(92), TINTA);
+
+    lv_obj_t *card = caja(p);
+    lv_obj_set_pos(card, U(48), U(186));
+    lv_obj_set_size(card, U(976), U(976));
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(card, BLANCO, 0);
+    lv_obj_set_style_border_width(card, U(2), 0);
+    lv_obj_set_style_border_color(card, LINEA, 0);
+    lv_obj_set_style_radius(card, U(34), 0);
+
+    lv_obj_t *cir = caja(p);
+    lv_obj_set_size(cir, U(160), U(160));
+    lv_obj_set_pos(cir, W / 2 - U(80), U(486));
+    lv_obj_set_style_bg_opa(cir, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cir, NUBE, 0);
+    lv_obj_set_style_radius(cir, LV_RADIUS_CIRCLE, 0);
+    lv_obj_t *ic = imagen(cir, &li_calendar, TINTA);
+    lv_image_set_scale(ic, 280);
+    lv_obj_center(ic);
+
+    texto_centrado(p, f_tarj_tit, "Calendario", U(682), TINTA);
+    texto_centrado(p, f_cuerpo, "Calendario y agenda, con tamaños 2×2, 4×2 y 4×4.", U(738), GRIS);
+
+    lv_obj_t *pill = caja(p);
+    lv_obj_set_size(pill, U(270), U(56));
+    lv_obj_set_pos(pill, W / 2 - U(135), U(812));
+    lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(pill, NUBE, 0);
+    lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
+    lv_obj_t *ptxt = texto(pill, f_micro, "PRÓXIMAMENTE");
+    lv_obj_set_style_text_color(ptxt, GRIS, 0);
+    lv_obj_center(ptxt);
+
+    texto_centrado(p, f_texto, "Mientras tanto, toca Apps para abrir Ajustes o Bible Study Hub.", U(1036), GRIS_2);
+}
+
+/* Registro mínimo de apps (Fase 1). El cajón se dibuja a partir de esta tabla. */
+typedef struct {
+    const char *grupo;
+    const char *nombre;
+    const lv_image_dsc_t *icono;
+    void (*accion)(void);
+} LinoAppReg;
+
+static void app_ajustes(void) { lino_abrir_ajustes(); }
+static void app_acerca(void) { lino_abrir_acerca(); }
+static void app_biblia(void) { lino_cerrar_cajon(); al_abrir_biblia(NULL); }
+static void app_kindle(void) { lino_cerrar_cajon(); al_salir_kindle(NULL); }
+
+static LinoAppReg APPS[] = {
+    {"LINO", "Ajustes", &li_settings, app_ajustes},
+    {"LINO", "Acerca de", &li_info, app_acerca},
+    {"ACCESOS", "Bible Study Hub", &li_book, app_biblia},
+    {"ACCESOS", "Biblioteca Kindle", &li_home, app_kindle},
+};
+
+static void cajon_accion_cb(lv_event_t *e) {
+    LinoAppReg *a = lv_event_get_user_data(e);
+    if (a && a->accion) a->accion();
+}
+
+static void cajon_cerrar_cb(lv_event_t *e) { (void)e; lino_cerrar_cajon(); }
+
+static void cajon_tile(lv_obj_t *p, int cx, int y, LinoAppReg *app) {
+    lv_obj_t *c = caja_clic(p);
+    lv_obj_set_pos(c, cx - U(62), y);
+    lv_obj_set_size(c, U(124), U(124));
+    lv_obj_set_style_radius(c, U(34), 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(c, NUBE, 0);
+    lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+    pulsable(c, cajon_accion_cb, app);
+    lv_obj_t *im = imagen(c, app->icono, TINTA);
+    lv_obj_center(im);
+    lv_obj_t *l = texto(p, f_app, app->nombre);
+    lv_obj_set_width(l, U(232));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(l, cx - U(116), y + U(134));
+}
+
+static void cajon_redibujar(void) {
+    if (!cajon_lista) return;
+    lv_obj_clean(cajon_lista);
+    int col = (W - U(96)) / 4;
+    int cx0 = U(48) + col / 2;
+    int y = 0, c = 0;
+    const char *gr = NULL;
+    for (unsigned i = 0; i < sizeof APPS / sizeof APPS[0]; i++) {
+        if (cajon_filtro == 1 && strcmp(APPS[i].grupo, "LINO") != 0) continue;
+        if (cajon_filtro == 2 && strcmp(APPS[i].grupo, "ACCESOS") != 0) continue;
+        if (!gr || strcmp(gr, APPS[i].grupo) != 0) {
+            if (c) { y += U(220); c = 0; }
+            texto_en(cajon_lista, f_micro, APPS[i].grupo, U(48), y, GRIS_2);
+            gr = APPS[i].grupo;
+            y += U(64);
+        }
+        cajon_tile(cajon_lista, cx0 + c * col, y, &APPS[i]);
+        c++;
+        if (c == 4) { y += U(220); c = 0; }
+    }
+}
+
+static void cajon_filtro_cb(lv_event_t *e) {
+    int f = (int)(intptr_t)lv_event_get_user_data(e);
+    cajon_filtro = f;
+    for (int i = 0; i < 3; i++) {
+        if (!cajon_chips[i]) continue;
+        int sel = i == f;
+        lv_obj_set_style_bg_color(cajon_chips[i], sel ? TINTA : NUBE, 0);
+        lv_obj_t *l = lv_obj_get_child(cajon_chips[i], 0);
+        if (l) lv_obj_set_style_text_color(l, sel ? BLANCO : TINTA, 0);
+    }
+    cajon_redibujar();
+    kp_limpiar();
+}
+
+void lino_mostrar_cajon(void) {
+    if (cajon || !raiz) return;
+    cajon_filtro = 0;
+    cajon = caja_clic(raiz);
+    lv_obj_set_pos(cajon, 0, U(78));
+    lv_obj_set_size(cajon, W, H - U(78));
+    lv_obj_set_style_bg_opa(cajon, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cajon, BLANCO, 0);
+
+    lv_obj_t *bt = caja_clic(cajon);
+    lv_obj_set_size(bt, U(78), U(78));
+    lv_obj_set_pos(bt, U(40), U(14));
+    lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(bt, NUBE, 0);
+    lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
+    pulsable(bt, cajon_cerrar_cb, NULL);
+    lv_obj_t *bi = imagen(bt, &li_back, TINTA);
+    lv_obj_center(bi);
+    texto_en(cajon, f_pag_tit, "Aplicaciones", U(140), U(22), TINTA);
+
+    /* Filtros tipo Android: Todas / Lino / Accesos. */
+    const char *etiquetas[3] = {"Todas", "Lino", "Accesos"};
+    int anchos[3] = {130, 112, 150};
+    int x = 48;
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *ch = caja_clic(cajon);
+        cajon_chips[i] = ch;
+        lv_obj_set_pos(ch, U(x), U(112));
+        lv_obj_set_size(ch, U(anchos[i]), U(56));
+        lv_obj_set_style_bg_opa(ch, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(ch, i == 0 ? TINTA : NUBE, 0);
+        lv_obj_set_style_radius(ch, LV_RADIUS_CIRCLE, 0);
+        pulsable(ch, cajon_filtro_cb, (void *)(intptr_t)i);
+        lv_obj_t *l = texto(ch, f_app, etiquetas[i]);
+        lv_obj_set_style_text_color(l, i == 0 ? BLANCO : TINTA, 0);
+        lv_obj_center(l);
+        x += anchos[i] + 12;
+    }
+    cajon_lista = caja(cajon);
+    lv_obj_set_pos(cajon_lista, 0, U(192));
+    lv_obj_set_size(cajon_lista, W, U(1040));
+    cajon_redibujar();
+
+    texto_centrado(cajon, f_texto, "Desliza desde arriba para el panel · atrás para volver", U(1280), GRIS_2);
+    kp_limpiar();
+}
+
+void lino_cerrar_cajon(void) {
+    if (!cajon) return;
+    lv_obj_delete(cajon);
+    cajon = NULL;
+    cajon_lista = NULL;
+    cajon_chips[0] = cajon_chips[1] = cajon_chips[2] = NULL;
+    kp_limpiar();
+}
+
+int lino_cajon_abierto(void) { return cajon != NULL; }
+
+static void pintar_paginas(void) {
+    if (paginas[0]) lv_obj_set_pos(paginas[0], -pagina_actual * W, 0);
+    if (paginas[1]) lv_obj_set_pos(paginas[1], (1 - pagina_actual) * W, 0);
+    for (int i = 0; i < 2; i++)
+        if (puntos[i]) lv_obj_set_style_bg_color(puntos[i], i == pagina_actual ? TINTA : GRIS_2, 0);
+    if (lbl_ayuda_pagina)
+        lv_label_set_text(lbl_ayuda_pagina, pagina_actual == 0 ?
+                          "Desliza a la izquierda para ver tu Agenda" :
+                          "Desliza a la derecha para volver a Inicio");
+}
+
+void lino_ir_pagina(int n) {
+    if (n < 0 || n > 1) return;
+    if (n == pagina_actual) return;
+    pagina_actual = n;
+    pintar_paginas();
+    kp_limpiar();
+}
+
+int lino_pagina_actual(void) { return pagina_actual; }
+
+static void construir_barra_inicio(lv_obj_t *bar) {
     char hb[16];
     hora_hm(hb, sizeof hb);
     barra_hora = texto(bar, f_peq, hb);
@@ -918,75 +1218,62 @@ static void construir_inicio(void) {
     barra_bat_ico = imagen(der, &li_battery, TINTA);
     lv_image_set_scale(barra_bat_ico, 156);
     barra_bat = texto(der, f_peq, "--");
+}
 
-    /* Reloj grande y fecha */
-    time_t ss = time(NULL);
-    struct tm tmv;
-    localtime_r(&ss, &tmv);
-    char fb[80];
-    fecha_es(fb, sizeof fb);
-    lbl_reloj = texto_en(raiz, f_reloj, hb, U(52), U(96), TINTA);
-    lv_obj_set_style_text_letter_space(lbl_reloj, -U(2), 0);
-    lbl_fecha = texto_en(raiz, f_fecha, fb, U(56), U(264), GRIS);
-    lbl_saludo = texto_en(raiz, f_titulo2, saludo_hora(tmv.tm_hour), 0, U(266), GRIS);
-    lv_obj_align(lbl_saludo, LV_ALIGN_TOP_RIGHT, -U(56), U(266));
+static void construir_inicio(void) {
+    if (raiz) { lv_obj_delete(raiz); raiz = NULL; }
+    lbl_reloj = lbl_fecha = lbl_saludo = NULL;
+    barra_hora = barra_wifi = barra_bat = barra_bat_ico = NULL;
+    btn_badge = NULL;
+    hojas = NULL; paginas[0] = paginas[1] = NULL;
+    puntos[0] = puntos[1] = NULL; lbl_ayuda_pagina = NULL; cajon = NULL;
+    cajon_lista = NULL; cajon_chips[0] = cajon_chips[1] = cajon_chips[2] = NULL;
+    cajon_filtro = 0;
+    pagina_actual = 0;
 
-    int bsh = bsh_instalado();
-    int y = U(344);
-    if (bsh) {
-        lv_obj_t *card = caja_clic(raiz);
-        lv_obj_set_pos(card, U(52), y);
-        lv_obj_set_size(card, U(968), U(146));
-        lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(card, TINTA, 0);
-        lv_obj_set_style_bg_color(card, TINTA_2, LV_STATE_PRESSED);
-        lv_obj_set_style_radius(card, U(30), 0);
-        pulsable(card, al_abrir_biblia, NULL);
-        lv_obj_t *cc = caja(card);
-        lv_obj_set_size(cc, U(86), U(86));
-        lv_obj_set_style_bg_opa(cc, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(cc, BLANCO, 0);
-        lv_obj_set_style_radius(cc, LV_RADIUS_CIRCLE, 0);
-        lv_obj_align(cc, LV_ALIGN_LEFT_MID, U(28), 0);
-        lv_obj_t *ci = imagen(cc, &li_book, TINTA);
-        lv_image_set_scale(ci, 160);
-        lv_obj_center(ci);
-        texto_en(card, f_micro, "CONTINUAR", U(138), U(22), lv_color_hex(0xBFBFBF));
-        texto_en(card, f_tarj_tit, "Bible Study Hub", U(138), U(46), BLANCO);
-        texto_en(card, f_texto, "Lectura y estudio · RV1960", U(138), U(98), lv_color_hex(0xC4C4C4));
-        lv_obj_t *go = imagen(card, &li_arrow, BLANCO);
-        lv_image_set_scale(go, 140);
-        lv_obj_align(go, LV_ALIGN_RIGHT_MID, -U(30), 0);
-        y += U(180);
+    raiz = caja(lv_screen_active());
+    lv_obj_set_size(raiz, W, H);
+    lv_obj_set_style_bg_opa(raiz, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(raiz, BLANCO, 0);
+
+    hojas = caja(raiz);
+    lv_obj_set_pos(hojas, 0, 0);
+    lv_obj_set_size(hojas, W, H);
+    for (int i = 0; i < 2; i++) {
+        paginas[i] = caja_clic(hojas);
+        lv_obj_set_pos(paginas[i], i * W, 0);
+        lv_obj_set_size(paginas[i], W, H);
+        lv_obj_add_event_cb(paginas[i], gesto_pagina_cb, LV_EVENT_PRESSED, &gesto_pagina);
+        lv_obj_add_event_cb(paginas[i], gesto_pagina_cb, LV_EVENT_PRESSING, &gesto_pagina);
+        lv_obj_add_event_cb(paginas[i], gesto_pagina_cb, LV_EVENT_RELEASED, &gesto_pagina);
     }
+    construir_pagina_inicio(paginas[0]);
+    construir_pagina_agenda(paginas[1]);
 
-    int grid_y = bsh ? U(552) : U(390);
-    int col = (W - U(96)) / 4;
-    int cx0 = U(48) + col / 2;
-    acceso_home(raiz, cx0 + 0 * col, grid_y, &li_book, "Biblia", 1, al_abrir_biblia);
-    acceso_home(raiz, cx0 + 1 * col, grid_y, &li_bell, "Panel", 0, al_abrir_panel_cb);
-    acceso_home(raiz, cx0 + 2 * col, grid_y, &li_settings, "Ajustes", 0, al_abrir_ajustes_cb);
-    acceso_home(raiz, cx0 + 3 * col, grid_y, &li_info, "Acerca de", 0, al_abrir_acerca_cb);
-    int gy2 = grid_y + U(224);
-    acceso_home(raiz, cx0 + 0 * col, gy2, &li_home, "Kindle", 0, al_salir_kindle);
-    acceso_home(raiz, cx0 + 1 * col, gy2, &li_refresh, "Refrescar", 0, al_refrescar);
-    acceso_home(raiz, cx0 + 2 * col, gy2, &li_moon, "Reposo", 0, al_reposo);
-    acceso_home(raiz, cx0 + 3 * col, gy2, &li_wifi, "Wi-Fi", 0, al_wifi);
+    /* Pie de las páginas: ayuda, puntos, Organizar, versión y píldora. */
+    lbl_ayuda_pagina = texto(raiz, f_texto, "");
+    lv_obj_set_width(lbl_ayuda_pagina, U(900));
+    lv_obj_set_style_text_align(lbl_ayuda_pagina, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(lbl_ayuda_pagina, GRIS_2, 0);
+    lv_obj_align(lbl_ayuda_pagina, LV_ALIGN_TOP_MID, 0, U(1264));
 
-    /* Tarjeta de ayuda: también abre el panel. */
-    lv_obj_t *hint = caja_clic(raiz);
-    lv_obj_set_pos(hint, U(52), U(1050));
-    lv_obj_set_size(hint, U(968), U(116));
-    lv_obj_set_style_bg_opa(hint, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(hint, NUBE, 0);
-    lv_obj_set_style_bg_color(hint, PULSO, LV_STATE_PRESSED);
-    lv_obj_set_style_radius(hint, U(28), 0);
-    pulsable(hint, al_abrir_panel_cb, NULL);
-    lv_obj_t *hi = imagen(hint, &li_bell, TINTA);
-    lv_obj_align(hi, LV_ALIGN_LEFT_MID, U(28), 0);
-    lv_image_set_scale(hi, 150);
-    texto_en(hint, f_titulo2, "Panel de notificaciones", U(108), U(20), TINTA);
-    texto_en(hint, f_texto, "Desliza desde la barra superior o toca aquí para abrirlo", U(108), U(66), GRIS);
+    for (int i = 0; i < 2; i++) {
+        puntos[i] = caja(raiz);
+        lv_obj_set_size(puntos[i], U(16), U(16));
+        lv_obj_set_pos(puntos[i], W / 2 + (i == 0 ? -U(18) : U(10)), U(1324));
+        lv_obj_set_style_bg_opa(puntos[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(puntos[i], GRIS_2, 0);
+        lv_obj_set_style_radius(puntos[i], LV_RADIUS_CIRCLE, 0);
+    }
+    lv_obj_t *org = texto(raiz, f_app, "Organizar");
+    lv_obj_set_style_text_color(org, GRIS, 0);
+    lv_obj_align(org, LV_ALIGN_TOP_RIGHT, -U(48), U(1316));
+    lv_obj_set_ext_click_area(org, U(24));
+    pulsable(org, al_organizar_cb, NULL);
+
+    lv_obj_t *pie = texto(raiz, f_micro, "Lino " LINO_VERSION);
+    lv_obj_set_style_text_color(pie, GRIS_2, 0);
+    lv_obj_align(pie, LV_ALIGN_BOTTOM_LEFT, U(52), -U(36));
 
     lv_obj_t *pil = caja(raiz);
     lv_obj_set_size(pil, U(360), U(8));
@@ -994,9 +1281,18 @@ static void construir_inicio(void) {
     lv_obj_set_style_bg_opa(pil, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(pil, lv_color_hex(0xB7B7B7), 0);
     lv_obj_set_style_radius(pil, LV_RADIUS_CIRCLE, 0);
-    lv_obj_t *pie = texto(raiz, f_micro, "Lino " LINO_VERSION);
-    lv_obj_set_style_text_color(pie, GRIS_2, 0);
-    lv_obj_align(pie, LV_ALIGN_BOTTOM_LEFT, U(52), -U(36));
+
+    /* Barra de estado: va la última para quedar por encima de las páginas. */
+    lv_obj_t *bar = caja_clic(raiz);
+    lv_obj_set_pos(bar, 0, 0);
+    lv_obj_set_size(bar, W, U(78));
+    lv_obj_add_event_cb(bar, gesto_panel_cb, LV_EVENT_PRESSED, &gesto_barra);
+    lv_obj_add_event_cb(bar, gesto_panel_cb, LV_EVENT_PRESSING, &gesto_barra);
+    lv_obj_add_event_cb(bar, gesto_panel_cb, LV_EVENT_RELEASED, &gesto_barra);
+    construir_barra_inicio(bar);
+    lv_obj_move_foreground(bar);
+
+    pintar_paginas();
     estado_pintar();
 }
 

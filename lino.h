@@ -2,7 +2,7 @@
 #pragma once
 #include "lvgl.h"
 
-#define LINO_VERSION "0.1"
+#define LINO_VERSION "0.2"
 
 void lino_crear(void (*al_salir)(lv_event_t *));
 void lino_salir(void);
@@ -15,3 +15,10 @@ void lino_cerrar_panel(void);
 int lino_panel_abierto(void);
 void lino_abrir_ajustes(void);
 void lino_abrir_acerca(void);
+
+/* Inicio tipo tableta: dos páginas y cajón de aplicaciones. */
+void lino_ir_pagina(int n);
+int lino_pagina_actual(void);
+void lino_mostrar_cajon(void);
+void lino_cerrar_cajon(void);
+int lino_cajon_abierto(void);
