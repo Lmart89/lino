@@ -165,8 +165,9 @@ Amazon.
   de teclado de LVGL para la cruceta.
 - **Tipografía:** Inter Regular, SemiBold y Bold mediante Tiny TTF; licencia OFL en
   `fuentes/LICENSE-Inter.txt`.
-- **Iconos:** SVG propios en `iconos/lino/` y una selección de `iconos/ui/`; se convierten a
-  máscaras A8 de LVGL en tiempo de compilación con `lino_svg.py`.
+- **Iconos:** SVG propios en `iconos/lino/` (incluidos los logotipos actuales de Bible Study
+  Hub y Folio para el dock) y una selección de `iconos/ui/`; se convierten a máscaras A8 de
+  LVGL en tiempo de compilación con `lino_svg.py`.
 - **Sesión:** `lino.sh` pausa `awesome` y `JunoStatusBarDriver`, descarga splash/screensaver y
   lanza Lino. Un `trap EXIT` restaura siempre Amazon. El código de salida 42 encadena Lino →
   BSH-LVGL o Folio → Lino sin devolver la pantalla a la biblioteca; tras cualquier app externa
@@ -189,7 +190,7 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.3**: 1.001.888 bytes, md5 `9b7d0f1f81e4e33be261586028b689f4`.
+Build actual **Lino 0.3**: 1.005.056 bytes, md5 `933a57b1cf761d6d5459252fd2d9ba69`.
 Supervisor `lino.sh`: md5 `95b87170418035f8e1224876f1f0af5d`; escáner de fondos
 `lino_fondos.py`: md5 `75364ba352715e2b3392e655e449d267`; escáner de lanzadores
 `lino_lanzadores.py`: md5 `a3974aa1e2d2992d7f5fd92646253bda`.
@@ -230,6 +231,12 @@ BSH-LVGL en lugar del teclado genérico. Con toques reales se escribieron `F`, `
 (el campo mostró `Fe `, con mayúscula inicial automática y cambio a minúsculas); se abrió la
 capa **123** con números/signos y se volvió con **ABC**; se cerró el diálogo sin guardar y no
 quedó ningún evento de prueba. Lino siguió vivo tras cerrar.
+
+**Iconos del dock con las apps actuales — verificado el 22 de diciembre de 2026** (build de
+1.005.056 bytes, md5 `933a57b1cf761d6d5459252fd2d9ba69`): Inicio en el PW3 muestra el logotipo
+actual de Bible Study Hub (hexágono, libro y cruz) y el de Folio Text Editor (cuaderno con F y
+pluma) en el dock; el arnés comprobó también la hoja **Reasignar** con ambos iconos. Las
+capturas están en `docs/capturas/71_fase8_pw3_dock_iconos_apps.png` y `72`/`73` del arnés.
 
 La **Fase 2** (Calendario, widgets 2×2 / 4×2 / 4×4, Organizar y persistencia) está
 implementada y validada en el arnés; en el PW3 quedó guardada la variante **Mediano** de la

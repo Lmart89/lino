@@ -1902,7 +1902,7 @@ static void dock_din_ajustes(void) { lino_abrir_ajustes(); }
 static void dock_din_acerca(void) { lino_abrir_acerca(); }
 
 static const LinoAcceso ACCESOS[] = {
-    {"biblia", "Bible Study Hub", &li_book, dock_biblia, "Continuar lectura", dock_din_biblia},
+    {"biblia", "Bible Study Hub", &li_biblia, dock_biblia, "Continuar lectura", dock_din_biblia},
     {"folio", "Folio Text Editor", &li_folio, dock_folio, "Abrir editor", dock_din_folio},
     {"documentos", "Documentos del Kindle", &li_documentos, dock_documentos, "Ir a la biblioteca", dock_din_documentos},
     {"calendario", "Calendario", &li_calendar, dock_calendario, "Nuevo evento de hoy", dock_din_calendario},

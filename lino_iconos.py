@@ -9,6 +9,7 @@ LINO = os.path.join(AQUI, "iconos", "lino")
 
 ICONOS = [
     ("li_book", os.path.join(UI, "book.svg"), 56, 56),
+    ("li_biblia", os.path.join(LINO, "biblia.svg"), 56, 56),
     ("li_settings", os.path.join(UI, "settings.svg"), 56, 56),
     ("li_info", os.path.join(UI, "info.svg"), 56, 56),
     ("li_home", os.path.join(UI, "home.svg"), 56, 56),

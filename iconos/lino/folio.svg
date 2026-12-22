@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <path d="M14 6 H37 L51 20 V58 H14 Z" fill="none" stroke="#000" stroke-width="4.5" stroke-linejoin="round"/>
-  <path d="M37 6 V20 H51" fill="none" stroke="#000" stroke-width="4.5" stroke-linejoin="round"/>
-  <path d="M23 27 H41 M23 27 V50 M23 38 H37" fill="none" stroke="#000" stroke-width="4.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<title>Folio Text Editor (logotipo actual de la app)</title>
+<rect x="72" y="40" width="416" height="432" rx="36" fill="#fff" stroke="#111" stroke-width="10"/>
+<path d="M470 72 V440 M456 72 V440" fill="none" stroke="#111" stroke-width="4"/>
+<rect x="40" y="24" width="408" height="464" rx="40" fill="#fff" stroke="#111" stroke-width="14"/>
+<path d="M96 58 V76 M96 90 V108 M96 122 V140 M96 154 V172 M96 186 V204 M96 218 V236 M96 250 V268 M96 282 V300 M96 314 V332 M96 346 V364 M96 378 V396 M96 410 V428 M96 442 V454" fill="none" stroke="#111" stroke-width="6"/>
+<g fill="#111"><rect x="196" y="110" width="170" height="30"/><rect x="346" y="110" width="20" height="58"/><rect x="228" y="110" width="40" height="190"/><rect x="268" y="204" width="64" height="24"/><rect x="318" y="192" width="14" height="48"/><path d="M228,290 L268,290 C300,330 296,360 248,420 C200,360 196,330 228,290 Z"/></g><circle cx="248" cy="338" r="10" fill="#fff"/><path d="M248 348 V416" fill="none" stroke="#fff" stroke-width="5"/><path d="M150 434 H380" fill="none" stroke="#111" stroke-width="6" stroke-linecap="round"/>
 </svg>

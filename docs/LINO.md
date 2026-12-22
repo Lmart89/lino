@@ -26,6 +26,12 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
   Editor, Documentos del Kindle y Calendario. Los azulejos miden **124×124 px** (un 20 % más)
   y el glifo se escala al 120 %; las etiquetas van en `f_app` (24 px) y admiten dos líneas.
   La fila se reparte a lo ancho del pie (hueco máximo 150 px; con menos accesos se recentra).
+  **Iconos:** Bible Study Hub usa el logotipo actual de la app (hexágono con libro y cruz) y
+  Folio Text Editor el suyo (cuaderno con F y pluma), tomados de sus SVG actuales
+  (`iconos/lino/biblia.svg` → `li_biblia`, e `iconos/lino/folio.svg` → `li_folio`, rasterizados
+  a 56×56 A8 y mostrados al 120 % en el azulejo). La hoja **Reasignar** usa los mismos iconos.
+  Documentos del Kindle conserva `li_documentos`, Calendario `li_calendar` y Ajustes/Acerca sus
+  iconos propios; el icono genérico `li_book` sigue siendo el de la tarjeta Continuar.
   El indicador de dos puntos se dibuja **encima de los iconos**. En Inicio están ocultos el
   texto «Organizar», la versión de Lino y la ayuda «Desliza arriba…»; el pie queda limpio
   (solo la píldora del sistema).
@@ -245,7 +251,7 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 
 Variables útiles: `ZIG` apunta al ejecutable de Zig y `LVGL` a la carpeta de LVGL 9.6.0 si no
 están en el `PATH` o en `terceros/lvgl-9.6.0`. La salida es `salida/lino/lino`
-(1.001.888 bytes, aproximadamente 978 KB, con la configuración actual), `salida/lino/lino.sh`,
+(1.005.056 bytes, aproximadamente 982 KB, con la configuración actual), `salida/lino/lino.sh`,
 `salida/lino/lino_lanzadores.py`, `salida/lino/lino_fondos.py`, `salida/lino/Inter-*.ttf` y
 `salida/documents/Lino.sh`.
 El escáner necesita Python 3 con Pillow en el Kindle (el PW3 lo tiene en `/usr/bin/python3`).
@@ -383,13 +389,24 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   se cambió a la capa 123 y se volvió con ABC; se cerró la ventana sin guardar y Lino siguió
   vivo. En el arnés se enviaron eventos de la botonera y el campo recibió `ERR `.
 
+- **Iconos del dock con las aplicaciones actuales (22 dic 2026):** build de **1.005.056
+  bytes**, md5 `933a57b1cf761d6d5459252fd2d9ba69`. Se sustituyó el pictograma genérico de
+  Bible Study Hub por `li_biblia` (logotipo actual de BSH: hexágono, libro y cruz, a partir de
+  su `logo.svg`) y se actualizó `li_folio` con el logotipo actual de Folio (cuaderno, F y
+  pluma, a partir de su `folio_icon.svg`; trazos convertidos a `path`/`rect` para
+  `lino_svg.py`). Se generan 23 iconos A8. **Arnés:** Inicio y hoja Reasignar muestran ambos
+  iconos nuevos. **PW3:** Inicio con el fondo amanecer muestra el hexágono de BSH y el
+  cuaderno de Folio en el dock. Capturas `71_fase8_pw3_dock_iconos_apps.png`,
+  `72_fase8_host_dock_iconos_apps.png` y `73_fase8_host_reasignar_iconos_apps.png`.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
 `51_fase5_pw3_gambatte_abierto.png` … `53_fase5_pw3_folio_vuelve_lino.png`, las capturas del
 arnés `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png` y las del PW3
 `60_fase6_pw3_inicio_limpio.png` … `65_fase6_pw3_inicio_geometria.png`, y
-`66_fase7_pw3_teclado_evento.png` … `70_fase7_host_teclado_escrito.png`; capturas del arnés de
+`66_fase7_pw3_teclado_evento.png` … `70_fase7_host_teclado_escrito.png` y las del dock de apps
+`71_fase8_pw3_dock_iconos_apps.png` … `73_fase8_host_reasignar_iconos_apps.png`; capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.

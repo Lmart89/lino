@@ -56,7 +56,9 @@ ya en el PW3, es una pantalla tipo tableta con:
   cuatro: **Bible Study Hub**, **Folio Text Editor**, **Documentos del Kindle** y
   **Calendario**. Los azulejos miden **124 × 124 px** y el glifo se escala al 120 %; las
   etiquetas van a 24 px, admiten dos líneas y la fila se reparte a lo ancho del pie (hueco
-  máximo 150 px; con menos de cinco accesos se recentra);
+  máximo 150 px; con menos de cinco accesos se recentra). Bible Study Hub y Folio muestran
+  los logotipos actuales de sus apps (hexágono con libro/cruz y cuaderno con F/pluma); el
+  resto conserva los iconos propios de Lino;
 - **encima de los iconos**, centrados, los dos puntos del indicador de página;
 - **sin textos al pie en Inicio**: ya no aparecen «Organizar», la versión `Lino 0.3` ni la
   ayuda «Desliza arriba…». Agenda mantiene ayuda, Organizar y versión para su widget.
@@ -497,6 +499,18 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
   prueba (punteros de Ajustes limpiados en `pagina_crear`). Se eligió `lago.png` para reposo;
   el reposo físico no se forzó. Capturas reales: `60_fase6_pw3_inicio_limpio.png` …
   `65_fase6_pw3_inicio_geometria.png`.
+
+### Iconos del dock con las apps actuales (aplicado el 22 dic 2026)
+
+- **Bible Study Hub** usa el logotipo vigente de BSH (`logo.svg`): hexágono con libro abierto y
+  cruz. Se añadió como `iconos/lino/biblia.svg` → `li_biblia` (56×56 A8).
+- **Folio Text Editor** usa su icono actual (`folio_icon.svg`): cuaderno con F y pluma;
+  `iconos/lino/folio.svg` se rehízo a partir de él, con los trazos adaptados a `lino_svg.py`.
+  Se regeneran 23 iconos A8 y la hoja **Reasignar** también usa los nuevos.
+- **Verificado:** arnés (Inicio y Reasignar) y PW3 (Inicio con fondo amanecer). Capturas:
+  `71_fase8_pw3_dock_iconos_apps.png`, `72_fase8_host_dock_iconos_apps.png`,
+  `73_fase8_host_reasignar_iconos_apps.png`. Build de 1.005.056 bytes, md5
+  `933a57b1cf761d6d5459252fd2d9ba69`.
 
 ### Teclado general de BSH-LVGL (aplicado el 22 dic 2026)
 
