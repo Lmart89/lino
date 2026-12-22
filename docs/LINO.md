@@ -138,8 +138,15 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   `logs/lino.log`). Se arrancó con `/mnt/us/lino/lino.sh` y desde la tarjeta **Lino** de la
   biblioteca, se comprobaron el panel, la ida y vuelta a BSH-LVGL (ejecutándolo desde su
   propia carpeta para que encuentre sus fuentes) y la salida normal a Amazon.
+- **Fase 1 / Lino 0.2 en PW3 (22 dic 2026, 00:04–00:08):** desplegado el binario de 892.424
+  bytes, md5 `be601314c54a3fc9978697bf4d33073b`. Probados de verdad con toques y
+  deslizamientos: Inicio → Agenda (izquierda), vuelta (derecha), cajón por deslizamiento
+  arriba, chip Accesos, chip Todas, Ajustes desde el cajón y vuelta con la flecha, −/+ de
+  brillo (`flIntensity` 7→12→6, restaurado a 7), tarjeta Biblia → BSH-LVGL → vuelta a Lino
+  y salida a Amazon mediante Biblioteca Kindle del cajón. El binario anterior quedó como
+  `/mnt/us/lino/lino.fase0.anterior`.
 
-Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `11_lanzado_desde_lanzador.png`.
+Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
 prototipo; no forman parte del binario.
 

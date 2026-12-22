@@ -283,7 +283,7 @@ cada fase debe seguir compilando para el PW3.
 Estado: completada y verificada en el PW3 (binario de 880.936 bytes, md5
 `d47bcb28566297906192ee42a8d63886`; `lino.sh` y el lanzador ya apuntan a `/mnt/us/lino/`).
 
-### Fase 1 — Shell: páginas y cajón de apps (implementada; en verificación)
+### Fase 1 — Shell: páginas y cajón de apps (completada y verificada en PW3)
 
 - Página 0 — **Inicio:** reloj, Continuar, y ocho accesos: **Apps**, Calendario, Notas,
   Ajustes / Biblia, Panel, Calculadora, Wi-Fi. Calendario, Notas y Calculadora avisan de que
@@ -304,13 +304,23 @@ Estado: completada y verificada en el PW3 (binario de 880.936 bytes, md5
 **Prueba:** dos páginas con refresco limpio, ida y vuelta, sin toques perdidos ni fantasmas;
 deslizar arriba abre el cajón; filtros; abrir Ajustes desde el cajón y volver; − / + de brillo.
 
-Estado: compilada para ARM (892.424 bytes, md5
-`be601314c54a3fc9978697bf4d33073b`) y validada en el arnés de escritorio; el despliegue y la
-prueba física en el PW3 se anotan cuando el aparato esté despierto.
+Estado: **desplegada y probada en el PW3** el 22 dic 2026 (00:04–00:08), binario de 892.424
+bytes, md5 `be601314c54a3fc9978697bf4d33073b`. Pasó el arnés y el aparato: deslizar
+izquierda/derecha entre Inicio y Agenda, deslizar arriba para el cajón, chips Accesos y
+Todas, Ajustes desde el cajón y vuelta, botones −/+ de brillo (`flIntensity` 7→12→6,
+restaurado a 7), Biblia → BSH-LVGL → vuelta a Lino, y salida a Amazon mediante Biblioteca
+Kindle del cajón. El binario anterior quedó como `/mnt/us/lino/lino.fase0.anterior`.
 
 Capturas del arnés: [`20_fase1_inicio.png`](capturas/20_fase1_inicio.png),
 [`21_fase1_agenda.png`](capturas/21_fase1_agenda.png),
 [`22_fase1_cajon.png`](capturas/22_fase1_cajon.png).
+
+Capturas reales del PW3: [`24_fase1_pw3_inicio.png`](capturas/24_fase1_pw3_inicio.png),
+[`25_fase1_pw3_agenda.png`](capturas/25_fase1_pw3_agenda.png),
+[`26_fase1_pw3_cajon.png`](capturas/26_fase1_pw3_cajon.png),
+[`27_fase1_pw3_accesos.png`](capturas/27_fase1_pw3_accesos.png),
+[`28_fase1_pw3_ajustes.png`](capturas/28_fase1_pw3_ajustes.png),
+[`29_fase1_pw3_panel_brillo.png`](capturas/29_fase1_pw3_panel_brillo.png).
 
 ### Fase 2 — Vertical completa: Calendario
 

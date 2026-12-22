@@ -137,18 +137,21 @@ Probado en **PW3 5.16.2.1.1**: inicio, panel por toque y por deslizamiento, cier
 deslizamiento, Ajustes, Acerca de, azulejo Luz, Borrado de notificaciones, lanzamiento desde
 la biblioteca, ida y vuelta a BSH-LVGL y salida a la biblioteca de Amazon.
 
-El build autónomo actual (880.936 bytes, md5 `d47bcb28566297906192ee42a8d63886`) vive en su
-carpeta propia `/mnt/us/lino/` y pasó las pruebas en el PW3 el 21 dic 2026: lanzamiento desde
-la tarjeta de biblioteca, panel, ida y vuelta a BSH-LVGL y salida a la biblioteca de Amazon.
-El binario de la etapa anterior quedó en `/mnt/us/lvglprueba/lino.anterior` como respaldo.
+El build de **Fase 1** (892.424 bytes, md5 `be601314c54a3fc9978697bf4d33073b`) vive en su
+carpeta propia `/mnt/us/lino/` y se probó en el PW3 el 22 dic 2026: Inicio ⇄ Agenda con
+deslizamiento, cajón por deslizamiento arriba, chips Todas/Accesos, Ajustes desde el cajón,
+−/+ de brillo, ida y vuelta a BSH-LVGL y salida a Amazon desde el cajón. El binario de Fase 0
+quedó como `/mnt/us/lino/lino.fase0.anterior`.
 
 Pendiente / mejoras abiertas:
 
+- **Fase 2 — Calendario:** almacenamiento de eventos, app Calendario y widget
+  redimensionable 2×2 / 4×2 / 4×4 con modo Organizar.
+- **Fase 3 — Notas:** editor, teclado en pantalla y widget; después más herramientas.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el resto de combinaciones de brillo en el
   aparato.
 - Pulir detalles visuales y de interacción (jerarquía, espaciados, iconos, transiciones sin
   fantasmas).
-- Convertir el lanzador en un registro de apps y añadir más destinos que `bshlvgl`.
 - Notificaciones persistentes con API para apps y pantalla de bloqueo más completa.
 - PW4/K4 (cruceta) y arranque seguro que sustituya a la biblioteca de Amazon.
 
