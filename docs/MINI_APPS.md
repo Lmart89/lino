@@ -158,7 +158,7 @@ reposo/suspensión ni entrada por cruceta (PW3/PW4 con táctil).
 
 | App | id del paquete | Objetivo | Lo que ejercita |
 | --- | --- | --- | --- |
-| **KindlePad** | `kindlepad` | Bloc de notas: lista de notas, editor de texto y guardado local | **Icono propio** (`icon.png` propio de KindlePad), teclado general, datos persistentes y primer widget de notas |
+| **KindlePad** | `kindlepad` | Bloc de notas de texto plano tipo Notepad: entra al editor, abre archivos de texto y guarda como con extensión libre | **Icono propio** (`icon.png` propio de KindlePad), teclado general, edición/deshacer, guardar cualquier ruta y confirmación de cambios |
 | **Calculadora** | `calculadora` | Operaciones aritméticas básicas en tinta | App mínima sin teclado ni persistencia; piloto técnico del empaquetado y del SDK |
 | **Archivos** | `archivos` | Explorador del almacenamiento del Kindle para ver carpetas, archivos y sus datos; empieza en solo lectura | Permisos, navegación por `/mnt/us/`, listas y manejo de muchos elementos |
 
@@ -167,7 +167,8 @@ Orden de desarrollo propuesto:
 1. **Calculadora**: la vertical más pequeña para validar SDK, icono propio, lanzamiento y
    vuelta a Lino en el PW3.
 2. **KindlePad**: primer app de producto. Su icono se diseña en su propio repositorio; usa el
-   teclado general y guarda notas en `LINO_APP_DATA`.
+   teclado general y funciona como Notepad: abre cualquier archivo de texto y guarda como
+   texto plano con la extensión que elija el usuario.
 3. **Archivos**: navegación de solo lectura por `/mnt/us/` con migas de pan y metadatos
    (nombre, tamaño, fecha, tipo); operaciones de escritura solo con confirmación en una
    fase posterior.
@@ -183,7 +184,7 @@ Todas se construyen como ejecutables independientes y se instalan copiando su ca
 | **1 — Registro** | Hecha: `lino_apps.py`, `lino_apps_validar.py`, caché de apps/iconos y `lino_apps.c/.h` | Copiar una carpeta válida la registra; un manifiesto roto no afecta a Lino |
 | **2 — Lanzar y volver** | Hecha: `app:<id>` en `lino.sh`, cajón y Ajustes → Aplicaciones | Un add-on real abre, sale y Lino vuelve en el PW3 |
 | **3 — SDK y primera vertical** | Hecha: SDK gráfico, `construir_addon.py` y **Calculadora** en su propio repo | Calculadora se instala y funciona desde el cajón |
-| **4 — KindlePad y Archivos** | Hecha: KindlePad con icono propio, notas, teclado y persistencia; Archivos en solo lectura | Ambas se instalan por separado y vuelven a Lino; KindlePad conserva notas |
+| **4 — KindlePad y Archivos** | Hecha y revisada: KindlePad 0.2 (icono propio, editor de texto plano tipo Notepad con abrir/guardar como libre); Archivos en solo lectura | Ambas se instalan por separado y vuelven a Lino; KindlePad abre texto, guarda con extensión libre y conserva cambios |
 | **5 — Dock, widgets y dureza** | Asignación de add-ons al dock, acciones, widget de notas y pruebas de fallos | Reasignar persiste; widget se actualiza; borrar/crashear una app no rompe Lino |
 
 La Fase 0 no modifica `lino.c`, `lino.sh` ni el binario actual de Lino.
@@ -276,3 +277,53 @@ dinámico y los widgets de add-ons. KindlePad y Archivos se añadieron en la fas
 - Pendiente de fases posteriores: interruptor UI de habilitar/deshabilitar, botón explícito
   de borrar nota, dock dinámico, acciones rápidas y widgets de add-ons. El SDK sigue siendo
   táctil y de una pantalla (sin powerd/reposo ni cruceta K4).
+
+
+## 11. Revisión KindlePad 0.2.0 — editor de texto plano tipo Notepad (22 dic 2026)
+
+- **Repositorio y binario:** `C:\code projects\lino-apps\kindlepad`, commit `ab24366`;
+  binario ARM estático **846.120 bytes**, md5 `9627751a3149388e39c48b254ea393d1`; versión
+  `0.2.0`. Sustituye la lista de notas y el autoguardado de 0.1 por un editor de documentos.
+- **Interfaz:** al abrir se entra directamente al editor (`Sin título.txt`, teclado BSH-LVGL
+  visible). Barra superior compacta: **Nuevo**, **Abrir**, **Guardar**, **Guardar como**,
+  **Editar**; debajo, nombre de archivo y estado **Sin cambios** / **Modificado**. Editor
+  con selección por arrastre. El botón Atrás de la cabecera y Nuevo / Abrir piden confirmación
+  cuando hay cambios sin guardar (Descartar / Cancelar).
+- **Abrir cualquier texto:** navegador de solo lectura integrado desde `/mnt/us/documents`
+  (Subir hasta `/mnt/us`), lista carpetas y archivos de cualquier extensión. Al tocar un
+  archivo prueba a leerlo como texto: UTF-8 (con o sin BOM), UTF-16 con BOM y fallback
+  Latin-1. Un archivo sin bytes nulos y con proporción baja de caracteres de control se
+  muestra; los binarios se rechazan con «No se pudo abrir: No parece un archivo de texto».
+  Se normalizan los saltos de línea al abrir. Límite de lectura/entrada: 64 KiB de archivo
+  (se avisa si se trunca); máximo del editor 128 KiB. El contenido y la extensión no se
+  validan semánticamente: `.json`, `.xml` o `.sh` se editan como texto plano.
+- **Guardar como:** campo único de ruta completa editado con el mismo teclado, prellenado con
+  la ruta actual o `<carpeta>/Sin título.txt`; las rutas relativas se resuelven en la última
+  carpeta usada. Extensión libre y sin validación (`.txt`, `.json`, `.xml`, `.sh`, …), texto
+  guardado en UTF-8 sin BOM mediante archivo temporal y `rename`. **Guardar** reutiliza la ruta
+  actual. Después del diálogo el teclado se reenfoca al documento con `kt_set_campo()`.
+- **Editar:** Deshacer, Rehacer, Cortar, Copiar, Pegar, Seleccionar todo, Borrar todo e
+  Insertar fecha y hora. La pila de deshacer agrupa ráfagas de tecleo (~1,2 s; 24 niveles) y
+  también guarda operaciones de edición; el portapapeles es interno de la sesión. La selección
+  usa las selecciones del label del `lv_textarea` con índices de carácter UTF-8 convertidos a
+  bytes. El estado se recalcula contra el último texto abierto/guardado.
+- **SDK (Lino):** `lino_app_al_atras(int (*cb)(void))` permite interceptar el Atrás de la
+  cabecera (devolver 0 para quedarse, 1 para salir); `lino_ui_boton_f()` añade botón con
+  fuente elegida para barras compactas. No cambia el binario de Lino ni `lino.sh`; se enlazan
+  en el próximo binario de add-on (KindlePad 0.2 ya los usa).
+- **Verificado en PW3 (toques reales):** abrir `prueba.json`, `prueba.xml`, `script.sh`,
+  `notas.txt` y `utf16.txt` mostró su texto; `binario.bin` (cabecera PNG) fue rechazado;
+  `notas.txt` editado con una `H` pasó a «Modificado»; Deshacer devolvió a «Sin cambios»;
+  Guardar como cambió la extensión a `.json`, guardó y al cerrar el diálogo el teclado siguió
+  editando el documento (se añadió `X` y Guardar escribió el archivo); Seleccionar todo
+  resaltó el texto, Copiar → Borrar todo → Pegar restauró el texto; Nuevo con cambios pidió
+  confirmación, Descartar dejó un documento nuevo; Atrás mostró la confirmación de cambios.
+  Los archivos temporales (`/mnt/us/documents/0_kp_prueba`) se borraron al terminar.
+- **Estado final del PW3:** `archivos`, `calculadora`, `kindlepad` instalados; KindlePad
+  0.2.0 en `/mnt/us/lino/apps/kindlepad/`; Lino abierto en Inicio, FL=13, PS=0; sin datos de
+  notas antiguas. Capturas `102_fase13_pw3_kindlepad_editor_inicial.png` …
+  `114_fase13_pw3_kindlepad_nuevo_tras_descartar.png`.
+- **Limitaciones actuales:** la selección de texto es por arrastre y el portapapeles no cruza
+  sesiones; no hay Buscar/Reemplazar ni resaltado de sintaxis; los archivos se guardan siempre
+  como UTF-8 con saltos LF; los archivos de entrada mayores de 64 KiB se truncan. No se tocó
+  Archivos ni Calculadora.

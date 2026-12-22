@@ -40,6 +40,9 @@ int lino_app_iniciar(const char *titulo);
 int lino_app_ejecutar(void);
 /* Pide terminar el bucle de forma ordenada. */
 void lino_app_salir(void);
+/* Hook opcional del botón Atrás de la cabecera. El callback devuelve 1 para
+   salir o 0 para quedarse (por ejemplo mientras muestra una confirmación). */
+void lino_app_al_atras(int (*cb)(void));
 /* Raíz del contenido de la app (debajo de la cabecera). */
 lv_obj_t *lino_app_raiz(void);
 int lino_app_ancho(void);

@@ -91,8 +91,8 @@ lv_obj_t *lino_ui_texto_en(lv_obj_t *padre, const lv_font_t *fuente, const char 
     return l;
 }
 
-lv_obj_t *lino_ui_boton(lv_obj_t *padre, const char *txt, int x, int y, int w, int h,
-                        lv_event_cb_t cb, void *dato, int estilo) {
+lv_obj_t *lino_ui_boton_f(lv_obj_t *padre, const char *txt, int x, int y, int w, int h,
+                          lv_event_cb_t cb, void *dato, int estilo, const lv_font_t *fuente) {
     lv_obj_t *c = lino_ui_caja_clic(padre);
     lv_obj_set_pos(c, x, y);
     lv_obj_set_size(c, w, h);
@@ -111,8 +111,13 @@ lv_obj_t *lino_ui_boton(lv_obj_t *padre, const char *txt, int x, int y, int w, i
         lv_obj_set_style_bg_color(c, LINO_PULSO, LV_STATE_PRESSED);
     }
     if (cb) lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, dato);
-    lv_obj_t *l = lino_ui_texto(c, lino_f_boton, txt,
+    lv_obj_t *l = lino_ui_texto(c, fuente, txt,
                                 estilo == LINO_BOTON_OSCURO ? LINO_BLANCO : LINO_TINTA);
     lv_obj_center(l);
     return c;
+}
+
+lv_obj_t *lino_ui_boton(lv_obj_t *padre, const char *txt, int x, int y, int w, int h,
+                        lv_event_cb_t cb, void *dato, int estilo) {
+    return lino_ui_boton_f(padre, txt, x, y, w, h, cb, dato, estilo, lino_f_boton);
 }

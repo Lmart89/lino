@@ -472,6 +472,24 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   add-ons instalados; cajón `addons: 3 apps` (Archivos, Calculadora, KindlePad); Lino en
   Inicio, FL=13, PS=0. Capturas `93`…`101`. Sin cambios en binario Lino ni `lino.sh`.
 
+- **KindlePad 0.2.0 — bloc de notas tipo Notepad (22 dic 2026):** revisión de KindlePad,
+  commit `ab24366`, binario **846.120 bytes** md5 `9627751a3149388e39c48b254ea393d1`. Sustituye
+  la lista de notas por un editor directo con barra **Nuevo / Abrir / Guardar / Guardar como /
+  Editar**, nombre y estado (`Sin cambios` / `Modificado`), teclado BSH-LVGL. **Abrir** recorre
+  `/mnt/us` desde `/mnt/us/documents`, muestra cualquier archivo y lo abre si es texto (UTF-8,
+  Latin-1, UTF-16 con BOM; rechaza binarios). **Guardar como** usa un campo de ruta completo
+  con el mismo teclado, extensión libre (`.txt`, `.json`, `.xml`, `.sh`, …), escritura UTF-8
+  atómica. **Editar** incluye Deshacer, Rehacer, Cortar, Copiar, Pegar, Seleccionar todo, Borrar
+  todo e Insertar fecha y hora; la selección se hace arrastrando sobre el editor o con
+  Seleccionar todo. Atrás y Nuevo piden confirmación con cambios sin guardar. SDK: nuevo hook
+  `lino_app_al_atras()` y `lino_ui_boton_f()`. **PW3:** abrió `prueba.json`, `prueba.xml`,
+  `script.sh`, `notas.txt` y `utf16.txt`; `binario.bin` se rechazó con aviso visible; se
+  cambió `notas.txt` a `notas.json` desde Guardar como y se guardó; tras cerrar el diálogo el
+  teclado volvió al documento (se tecleó `X` y se guardó); deshacer devolvió a «Sin cambios»;
+  seleccionar todo/copiar/borrar todo/pegar restauró el texto; Nuevo y Atrás mostraron el
+  diálogo de cambios sin guardar. Los archivos temporales se borraron y el PW3 quedó con Lino
+  en Inicio, FL=13, PS=0. Capturas `102`…`114`.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
@@ -483,7 +501,9 @@ arnés `54_fase6_host_inicio_limpio.png` … `59_fase6_host_reposo_con_fondo.png
 flotante `74_fase9_pw3_menu_dock_flotante.png` … `79_fase9_host_menu_dock_cerrado.png` y las de
 add-ons `80_fase10_pw3_cajon_addon.png` … `84_fase10_host_ajustes_apps.png`, y las de
 Calculadora `85_fase11_pw3_cajon_calculadora.png` … `92_fase11_pw3_calculadora_borrar.png`,
-y las de Fase 4 `93_fase12_pw3_cajon_tres_addons.png` … `101_fase12_pw3_archivos_detalle.png`;
+y las de Fase 4 `93_fase12_pw3_cajon_tres_addons.png` … `101_fase12_pw3_archivos_detalle.png`,
+y la revisión KindlePad 0.2 `102_fase13_pw3_kindlepad_editor_inicial.png` …
+`114_fase13_pw3_kindlepad_nuevo_tras_descartar.png`;
 capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
@@ -514,10 +534,10 @@ prototipo; no forman parte del binario.
   desde el cajón y Ajustes → Aplicaciones. **Archivos**, **Calculadora** y **KindlePad**
   están instaladas y probadas en el PW3. Queda la fase 5: dock dinámico, acciones y widgets
   de add-ons. El habilitar/deshabilitar se hace por ahora con `.disabled`; no hay toggle en
-  la UI. KindlePad no tiene botón dedicado de borrar (vaciar el texto elimina la nota);
-  Archivos es de solo lectura. El runtime del SDK es táctil y de una pantalla; no cubre
-  powerd/reposo ni cruceta K4. Calendario, Ajustes y Acerca de Lino siguen compilados dentro
-  de `lino.c` y no se migran en esta ruta.
+  la UI. KindlePad 0.2 es un editor de texto plano tipo Notepad con abrir/guardar como y
+  confirmación de cambios; Archivos es de solo lectura. El runtime del SDK es táctil y de una
+  pantalla; no cubre powerd/reposo ni cruceta K4. Calendario, Ajustes y Acerca de Lino siguen
+  compilados dentro de `lino.c` y no se migran en esta ruta.
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.

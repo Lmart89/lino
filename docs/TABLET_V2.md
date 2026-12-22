@@ -695,3 +695,23 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
   `93_fase12_pw3_cajon_tres_addons.png` … `101_fase12_pw3_archivos_detalle.png`.
 - Pendiente: Fase 5 (dock dinámico, acciones rápidas, widgets de add-ons), toggle UI de
   `.disabled`, borrar nota con botón explícito, y powerd/cruceta K4 en el SDK.
+
+
+### Revisión KindlePad 0.2 — bloc de notas de texto plano (22 dic 2026)
+
+- Se aplica el ajuste pedido para KindlePad: **abre directamente en el editor** con barra
+  superior **Nuevo / Abrir / Guardar / Guardar como / Editar**, sin lista de notas.
+- **Abrir** recorre `/mnt/us` y muestra cualquier archivo si contiene texto: probados JSON,
+  XML, SH, TXT y UTF-16 con BOM; los binarios se rechazan con aviso. **Guardar como** permite
+  escribir una ruta y una extensión libres; se probó `notas.txt` → `notas.json`, guardar y
+  seguir editando. **Editar** añade Deshacer/Rehacer/Cortar/Copiar/Pegar/Seleccionar todo/
+  Borrar todo/Insertar fecha y hora. Atrás/Nuevo confirman si hay cambios sin guardar.
+- KindlePad pasa a **0.2.0**, repo `C:\code projects\lino-apps\kindlepad` commit
+  `ab24366`, binario **846.120 bytes** md5 `9627751a3149388e39c48b254ea393d1`. El SDK añade
+  `lino_app_al_atras()` y `lino_ui_boton_f()`. Lino y `lino.sh` no cambian de binario.
+- PW3 final: Lino en Inicio, FL=13, PS=0; archivos temporales de prueba eliminados. Capturas
+  `102_fase13_pw3_kindlepad_editor_inicial.png` …
+  `114_fase13_pw3_kindlepad_nuevo_tras_descartar.png`.
+- Siguiente: Fase 5 (dock dinámico, acciones rápidas, widgets de add-ons), toggle UI de
+  `.disabled`, y fuera de esta revisión: Buscar/Reemplazar, resaltado de sintaxis y encodings
+  de guardado distintos de UTF-8.

@@ -47,8 +47,8 @@ ajustes rápidos.
   `/mnt/us/lino/apps/<id>/`, genera iconos A8 y lanzadores; Lino las lista primero en el
   cajón y en **Ajustes → Aplicaciones**. Al tocar una, Lino sale con 42, el supervisor la
   ejecuta manteniendo Amazon en pausa y al salir reescanea y vuelve a Lino. En el PW3 están
-  instaladas **Archivos** (explorador de solo lectura), **Calculadora** y **KindlePad**
-  (notas locales con su icono propio y el teclado general).
+  instaladas **Archivos** (explorador de solo lectura), **Calculadora** y **KindlePad 0.2**
+  (editor de texto plano tipo Notepad: abre archivos de texto y guarda con extensión libre).
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
   parte inferior abre el cajón de aplicaciones; tocar o deslizar hacia abajo desde la barra
   superior abre el panel de control.
@@ -283,6 +283,23 @@ ficha (410.6 KB, 420.428 bytes, fecha y ruta) y volviendo con Subir/Volver; Subi
 raíz. El cajón muestra los tres add-ons (`addons: 3 apps`). Capturas `93`…`101` en
 `docs/capturas/`. No hay cambios de binario ni de `lino.sh` respecto a la Fase 3.
 
+**KindlePad 0.2.0 — editor de texto plano tipo Notepad, verificado el 22 de diciembre de 2026:**
+revisión de KindlePad (commit `ab24366`; binario 846.120 bytes, md5
+`9627751a3149388e39c48b254ea393d1`). Al abrir entra directo al editor con barra **Nuevo**,
+**Abrir**, **Guardar**, **Guardar como** y **Editar**, teclado BSH-LVGL y estado
+`Sin cambios`/`Modificado`. **Abrir** navega `/mnt/us` y lee XML, SH, TXT, JSON y UTF-16 con
+BOM (también UTF-8 sin BOM y Latin-1); rechaza binarios. **Guardar como** acepta ruta y
+extensión libres y escribe UTF-8; se probó cambiar `notas.txt` a `notas.json` con el teclado,
+guardar y volver a editar y guardar con el mismo teclado. **Editar** ofrece Deshacer, Rehacer,
+Cortar, Copiar, Pegar, Seleccionar todo, Borrar todo e Insertar fecha y hora: en el PW3 se
+probó deshacer `H` volviendo a «Sin cambios», seleccionar todo (resaltado), copiar, borrar
+todo y pegar de vuelta el texto. Atrás y Nuevo piden confirmación si hay cambios sin guardar
+(hook nuevo `lino_app_al_atras` en el SDK; `lino_ui_boton_f` añade el botón compacto).
+Pruebas PW3 con archivos temporales en `/mnt/us/documents/0_kp_prueba` (luego borrados):
+`prueba.json`, `prueba.xml`, `script.sh`, `notas.txt`, `utf16.txt` y `binario.bin` (rechazado).
+Capturas `102`…`114` en `docs/capturas/`. Sin cambios en el binario de Lino ni en `lino.sh`;
+sí cambian las cabeceras/runtime del SDK que se enlazan en add-ons nuevos.
+
 **Fases 1–2 de add-ons — verificadas el 22 de diciembre de 2026** (build de 1.011.088 bytes,
 md5 `6a74788295402cbe35710b2d39fabc79`; `lino.sh`
 `291281e18c772c17bfcfaf8d5716cfd2`; `lino_apps.py` `07ea2500fce148e612cbff6e18498c55`;
@@ -305,13 +322,15 @@ recomendada antes de dar la Fase 2 por cerrada al 100 %.
 Pendiente / mejoras abiertas:
 
 - **Mini-apps add-on:** fases 0–4 hechas y probadas (contrato, escáner/registro, lanzamiento y
-  vuelta, SDK gráfico, **Calculadora**, **KindlePad** y **Archivos** en repositorios propios e
-  instaladas en el PW3). Queda la Fase 5 (dock dinámico, acciones rápidas, widgets de
-  add-ons). Tampoco hay aún interruptor UI de habilitar/deshabilitar: se usa `.disabled`.
-  KindlePad no tiene botón dedicado de borrar (vaciar el texto elimina el archivo); Archivos
-  es deliberadamente de solo lectura y no abre contenidos. Las apps tienen su propio código,
-  repositorio y binario ARM; no se enlazan dentro de `lino.c`. El runtime gráfico del SDK es
-  táctil y de una pantalla; powerd/reposo y la cruceta de K4 quedan para más adelante.
+  vuelta, SDK gráfico, **Calculadora**, **Archivos** y **KindlePad 0.2** en repositorios
+  propios e instaladas en el PW3). Queda la Fase 5 (dock dinámico, acciones rápidas, widgets
+  de add-ons). Tampoco hay aún interruptor UI de habilitar/deshabilitar: se usa `.disabled`.
+  KindlePad 0.2 es un editor de texto plano con abrir/guardar como (ya no usa la lista de
+  notas de 0.1); guarda hasta 64 KiB de archivo de entrada y normaliza saltos de línea a
+  UTF-8. Archivos es deliberadamente de solo lectura y no abre contenidos. Las apps tienen su
+  propio código, repositorio y binario ARM; no se enlazan dentro de `lino.c`. El runtime
+  gráfico del SDK es táctil y de una pantalla; powerd/reposo y la cruceta de K4 quedan para
+  más adelante.
 - **App interna:** Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c`;
   no es requisito para los add-ons y se decidirá más adelante si se migran.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el comportamiento de brillo 0 y 24 en el

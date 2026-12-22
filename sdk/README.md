@@ -1,4 +1,4 @@
-# SDK de add-ons de Lino — Fase 3
+# SDK de add-ons de Lino — Fase 4 (revisión KindlePad 0.2)
 
 Esta carpeta contiene el **contrato público** y las herramientas mínimas para que una
 mini-app de Lino viva en su propio repositorio y se compile como ejecutable separado.
@@ -74,6 +74,18 @@ if (!lino_app_iniciar("Mi app")) return 1;
 return lino_app_ejecutar();  // vuelve al pulsar Atrás
 ```
 
+Opciones añadidas en la revisión 0.2:
+
+- `lino_app_al_atras(int (*cb)(void))`: hook opcional del botón Atrás de la cabecera; el
+  callback devuelve `1` para salir o `0` para quedarse (KindlePad lo usa para confirmar
+  cambios sin guardar).
+- `lino_ui_boton_f(padre, texto, x, y, w, h, cb, dato, estilo, fuente)`: botón con fuente
+  concreta; `lino_ui_boton()` equivale a pasar `lino_f_boton`. KindlePad usa `lino_f_app`
+  para su barra compacta.
+- Si se usa un teclado compartido y se cambia a otro campo, llamar `kt_set_campo()` con el
+  mismo teclado; no usar `kt_liberar()` mientras el teclado principal siga vivo, porque
+  `kt_set_campo()` no vuelve a fijar el puntero global `kt`.
+
 Pruebas del contrato:
 
 ```powershell
@@ -85,7 +97,9 @@ python -m unittest discover -s sdk/pruebas -v
 1. ~~Fase 1: escáner y registro (`lino_apps.py`, `lino_apps.c/.h`).~~ Hecha.
 2. ~~Fase 2: `app:<id>` en el supervisor, cajón de apps y vuelta a Lino.~~ Hecha.
 3. ~~Fase 3: biblioteca de interfaz y **Calculadora** como primera app.~~ Hecha.
-4. Fase 4: **KindlePad** (icono propio, notas y teclado) y **Archivos** en solo lectura.
+4. ~~Fase 4: **KindlePad** y **Archivos** en solo lectura.~~ Hecha; KindlePad 0.2 es un editor
+   de texto plano tipo Notepad con abrir/guardar como libre (revisión del 22 dic 2026).
+5. Fase 5: dock dinámico, acciones y widgets de add-ons.
 
 Para probar un paquete en el PW3, copia su carpeta en `/mnt/us/lino/apps/` y reinicia Lino;
 en el siguiente escaneo aparece en el cajón. Un `.disabled` dentro de la carpeta lo oculta.

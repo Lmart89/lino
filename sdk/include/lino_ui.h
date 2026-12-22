@@ -47,5 +47,8 @@ enum {
 /* Botón redondeado con etiqueta centrada. cb recibe dato como user_data. */
 lv_obj_t *lino_ui_boton(lv_obj_t *padre, const char *txt, int x, int y, int w, int h,
                         lv_event_cb_t cb, void *dato, int estilo);
+/* Igual, con una fuente concreta (útil para barras compactas). */
+lv_obj_t *lino_ui_boton_f(lv_obj_t *padre, const char *txt, int x, int y, int w, int h,
+                          lv_event_cb_t cb, void *dato, int estilo, const lv_font_t *fuente);
 
 #endif /* LINO_UI_H */

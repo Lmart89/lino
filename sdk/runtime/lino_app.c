@@ -25,7 +25,15 @@ static int activo = 0;
 static void al_senal(int s) { (void)s; terminar = 1; }
 void lino_app_salir(void) { terminar = 1; }
 
-static void al_atras(lv_event_t *e) { (void)e; lino_app_salir(); }
+static int (*al_atras_cb)(void);
+
+void lino_app_al_atras(int (*cb)(void)) { al_atras_cb = cb; }
+
+static void al_atras(lv_event_t *e) {
+    (void)e;
+    if (al_atras_cb && !al_atras_cb()) return;
+    lino_app_salir();
+}
 
 int lino_app_ancho(void) { return ancho; }
 int lino_app_alto(void) { return alto; }
