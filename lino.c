@@ -1947,6 +1947,7 @@ typedef struct {
     void (*accion)(void);
     const char *dinamico;
     void (*accion_dinamica)(void);
+    char app_id[40];              /* no vacío: add-on, se lanza con app:<id> */
 } LinoAcceso;
 
 static void dock_biblia(void) { al_abrir_biblia(NULL); }
@@ -1972,6 +1973,32 @@ static const LinoAcceso ACCESOS[] = {
 };
 #define N_ACCESOS ((int)(sizeof ACCESOS / sizeof ACCESOS[0]))
 
+/* Accesos dinámicos para los add-ons instalados. Se reconstruyen al cargar
+   lino_apps: el cajón, el dock y Reasignar comparten estas entradas. */
+static LinoAcceso ACCESOS_APP[LINO_MAX_MINI_APPS];
+static char ACCESOS_APP_IDS[LINO_MAX_MINI_APPS][LINO_TAM_ACCESO_ID];
+static int n_accesos_app;
+
+static void acceso_apps_reconstruir(void) {
+    n_accesos_app = 0;
+    memset(ACCESOS_APP, 0, sizeof ACCESOS_APP);
+    memset(ACCESOS_APP_IDS, 0, sizeof ACCESOS_APP_IDS);
+    int n = lino_apps_total();
+    if (n > LINO_MAX_MINI_APPS) n = LINO_MAX_MINI_APPS;
+    for (int i = 0; i < n; i++) {
+        LinoMiniApp *app = lino_app(i);
+        if (!app || !app->id[0]) continue;
+        LinoAcceso *a = &ACCESOS_APP[n_accesos_app];
+        snprintf(ACCESOS_APP_IDS[n_accesos_app], LINO_TAM_ACCESO_ID, "app:%s", app->id);
+        a->id = ACCESOS_APP_IDS[n_accesos_app];
+        a->nombre = app->nombre;
+        a->icono = &app->imagen_mini;
+        a->app_id[0] = 0;
+        snprintf(a->app_id, sizeof a->app_id, "%s", app->id);
+        n_accesos_app++;
+    }
+}
+
 static lv_obj_t *dock_cont, *dock_menu;
 static int dock_menu_indice, dock_menu_modo;
 static int dock_cx[LINO_MAX_ACCESOS];
@@ -1981,7 +2008,20 @@ static uint32_t dock_largo_tick;
 static const LinoAcceso *acceso_por_id(const char *id) {
     if (!id) return NULL;
     for (int i = 0; i < N_ACCESOS; i++) if (strcmp(ACCESOS[i].id, id) == 0) return &ACCESOS[i];
+    if (strncmp(id, "app:", 4) == 0) {
+        for (int i = 0; i < n_accesos_app; i++)
+            if (strcmp(ACCESOS_APP[i].id, id) == 0) return &ACCESOS_APP[i];
+    }
     return NULL;
+}
+
+static int acceso_opciones_total(void) { return N_ACCESOS + n_accesos_app; }
+
+static const LinoAcceso *acceso_opcion(int i) {
+    if (i < 0) return NULL;
+    if (i < N_ACCESOS) return &ACCESOS[i];
+    i -= N_ACCESOS;
+    return i < n_accesos_app ? &ACCESOS_APP[i] : NULL;
 }
 
 static void dock_menu_abrir(int indice);
@@ -1989,8 +2029,21 @@ static void dock_menu_cerrar(void);
 static void dock_menu_dibujar(void);
 static void dock_redibujar(void);
 
+static void lanzar_addon_accion(const char *id, const char *accion) {
+    if (!id || !id[0]) return;
+    FILE *f = fopen(RUTA_LANZAR, "w");
+    if (!f) { avisar("No se puede abrir la app"); return; }
+    fprintf(f, "app:%s\n", id);
+    if (accion && accion[0]) fprintf(f, "%s\n", accion);
+    fclose(f);
+    codigo_salida = 42;
+    cb_salir(NULL);
+}
+
 static void dock_accion_app(const LinoAcceso *a) {
-    if (a && a->accion) a->accion();
+    if (!a) return;
+    if (a->app_id[0]) lanzar_addon_accion(a->app_id, "");
+    else if (a->accion) a->accion();
 }
 
 static void dock_click_cb(lv_event_t *e) {
@@ -2090,6 +2143,19 @@ static void dock_fila(lv_obj_t *p, int y, const char *txt, lv_event_cb_t cb, int
 
 static void dock_menu_accion_cb(lv_event_t *e) {
     int op = (int)(intptr_t)lv_event_get_user_data(e);
+    if (op >= 10) {
+        const LinoAcceso *a = acceso_por_id(lino_acceso_id(dock_menu_indice));
+        const LinoMiniApp *ma = a && a->app_id[0] ? lino_app_por_id(a->app_id) : NULL;
+        int k = op - 10;
+        if (ma && k >= 0 && k < ma->n_acciones) {
+            char aid[40], clave[24];
+            snprintf(aid, sizeof aid, "%s", ma->id);
+            snprintf(clave, sizeof clave, "%s", ma->acciones[k].clave);
+            dock_menu_cerrar();
+            lanzar_addon_accion(aid, clave);
+        }
+        return;
+    }
     if (op == 1) {
         const LinoAcceso *a = acceso_por_id(lino_acceso_id(dock_menu_indice));
         dock_menu_cerrar();
@@ -2122,8 +2188,9 @@ static void dock_menu_mover_cb(lv_event_t *e) {
 
 static void dock_menu_elige_cb(lv_event_t *e) {
     int ci = (int)(intptr_t)lv_event_get_user_data(e);
-    if (ci < 0 || ci >= N_ACCESOS) return;
-    lino_acceso_reasignar(dock_menu_indice, ACCESOS[ci].id);
+    const LinoAcceso *op = acceso_opcion(ci);
+    if (!op) return;
+    lino_acceso_reasignar(dock_menu_indice, op->id);
     dock_menu_cerrar();
     dock_redibujar();
     avisar("Acceso reasignado");
@@ -2134,16 +2201,23 @@ static void dock_menu_dibujar(void) {
     lv_obj_clean(dock_menu);
     const LinoAcceso *a = acceso_por_id(lino_acceso_id(dock_menu_indice));
     if (!a) { dock_menu_modo = 0; }
+    const LinoMiniApp *app_dock = a && a->app_id[0] ? lino_app_por_id(a->app_id) : NULL;
 
     int filas = 4;
     if (dock_menu_modo == 0) {
-        if (a && a->dinamico && a->accion_dinamica) filas++;
+        if (app_dock) filas += app_dock->n_acciones;
+        else if (a && a->dinamico && a->accion_dinamica) filas++;
     } else if (dock_menu_modo == 1) {
         filas = 1 + (dock_menu_indice > 0 ? 1 : 0) +
                 (dock_menu_indice + 1 < lino_accesos_total() ? 1 : 0);
     }
     int ancho = dock_menu_modo == 2 ? U(900) : U(640);
-    int alto = dock_menu_modo == 2 ? U(504) : U(134) + filas * U(82);
+    int opciones = acceso_opciones_total();
+    int opciones_filas = (opciones + 1) / 2;
+    if (opciones_filas < 1) opciones_filas = 1;
+    int grid_max = 6;
+    int grid_h = (opciones_filas > grid_max ? grid_max : opciones_filas) * U(94);
+    int alto = dock_menu_modo == 2 ? U(224) + grid_h : U(134) + filas * U(82);
     dock_menu_ancho = ancho;
     int x = dock_cx[dock_menu_indice] - ancho / 2;
     if (x < U(24)) x = U(24);
@@ -2167,7 +2241,12 @@ static void dock_menu_dibujar(void) {
         texto_en(sheet, f_tarj_tit, a ? a->nombre : "Acceso", U(56), U(34), TINTA);
         texto_en(sheet, f_micro, "ACCESO DIRECTO · MANTÉN PULSADO PARA EDITAR", U(56), U(82), GRIS_2);
         int y = U(116);
-        if (a && a->dinamico && a->accion_dinamica) {
+        if (app_dock && app_dock->n_acciones > 0) {
+            for (int i = 0; i < app_dock->n_acciones; i++) {
+                dock_fila(sheet, y, app_dock->acciones[i].etiqueta, dock_menu_accion_cb, 10 + i);
+                y += U(82);
+            }
+        } else if (a && a->dinamico && a->accion_dinamica) {
             dock_fila(sheet, y, a->dinamico, dock_menu_accion_cb, 1);
             y += U(82);
         }
@@ -2194,28 +2273,38 @@ static void dock_menu_dibujar(void) {
     } else {
         texto_en(sheet, f_tarj_tit, "Reasignar acceso", U(56), U(34), TINTA);
         texto_en(sheet, f_micro, "ELIGE UNA APLICACIÓN PARA ESTE LUGAR", U(56), U(82), GRIS_2);
+        lv_obj_t *grid = caja(sheet);
+        lv_obj_set_pos(grid, 0, U(116));
+        lv_obj_set_size(grid, ancho, grid_h);
+        lv_obj_add_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(grid, LV_DIR_VER);
+        lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_OFF);
         int margen = U(24), hueco = U(16);
         int colw = (ancho - 2 * margen - hueco) / 2;
-        for (int i = 0; i < N_ACCESOS; i++) {
+        const char *actual_id = lino_acceso_id(dock_menu_indice);
+        for (int i = 0; i < opciones; i++) {
+            const LinoAcceso *op = acceso_opcion(i);
+            if (!op) continue;
             int col = i % 2, row = i / 2;
             int x = margen + col * (colw + hueco);
-            int y = U(116) + row * U(94);
-            lv_obj_t *c = caja_clic(sheet);
+            int y = row * U(94);
+            lv_obj_t *c = caja_clic(grid);
             lv_obj_set_pos(c, x, y);
             lv_obj_set_size(c, colw, U(84));
             lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-            lv_obj_set_style_bg_color(c, i == dock_menu_indice ? PULSO : NUBE, 0);
+            lv_obj_set_style_bg_color(c,
+                actual_id && strcmp(op->id, actual_id) == 0 ? PULSO : NUBE, 0);
             lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
             lv_obj_set_style_radius(c, U(22), 0);
             pulsable(c, dock_menu_elige_cb, (void *)(intptr_t)i);
-            lv_obj_t *ic = imagen(c, ACCESOS[i].icono, TINTA);
+            lv_obj_t *ic = imagen(c, op->icono, TINTA);
             lv_obj_set_pos(ic, U(14), U(14));
-            lv_obj_t *l = texto_en(c, f_app, ACCESOS[i].nombre, U(82), U(25), TINTA);
+            lv_obj_t *l = texto_en(c, f_app, op->nombre, U(82), U(25), TINTA);
             lv_obj_set_width(l, colw - U(94));
             lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
             lv_obj_set_height(l, lv_font_get_line_height(f_app));
         }
-        dock_fila(sheet, U(404), "Cancelar", dock_menu_accion_cb, 5);
+        dock_fila(sheet, U(116) + grid_h + U(12), "Cancelar", dock_menu_accion_cb, 5);
     }
 }
 
@@ -2283,6 +2372,63 @@ static void acceso_home(lv_obj_t *p, int cx, int y, const lv_image_dsc_t *ic,
     lv_obj_set_pos(l, cx - U(116), y + U(134));
 }
 
+/* Widget de notas: lo declara un add-on (manifest widget=notas) y se alimenta
+   de data/apps/<id>/widget.tsv, que la app escribe de forma atómica. Lino solo
+   lo lee. Tocar la tarjeta abre el add-on. */
+static void widget_notas_crear(lv_obj_t *p) {
+    const LinoMiniApp *app = NULL;
+    LinoWidget w;
+    memset(&w, 0, sizeof w);
+    int hay = 0;
+    for (int i = 0; i < lino_apps_total(); i++) {
+        LinoMiniApp *a = lino_app(i);
+        if (!a || strcmp(a->widget, "notas") != 0) continue;
+        app = a;
+        hay = lino_widget_cargar(a, &w);
+        if (hay && strcmp(w.tipo, "notas") != 0) hay = 0;
+        break;
+    }
+    if (!app) return;
+
+    lv_obj_t *c = caja_clic(p);
+    lv_obj_set_pos(c, U(52), U(526));
+    lv_obj_set_size(c, U(968), U(300));
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(c, BLANCO, 0);
+    lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(c, U(2), 0);
+    lv_obj_set_style_border_color(c, LINEA, 0);
+    lv_obj_set_style_radius(c, U(34), 0);
+    pulsable(c, cajon_addon_cb, (void *)app);
+
+    lv_obj_t *ic = imagen(c, &li_notes, TINTA);
+    lv_image_set_scale(ic, 150);
+    lv_obj_set_pos(ic, U(30), U(28));
+    texto_en(c, f_micro, "NOTAS · KINDLEPAD", U(106), U(24), GRIS_2);
+    const char *titulo = hay && w.titulo[0] ? w.titulo : "KindlePad";
+    lv_obj_t *t = texto_en(c, f_tarj_tit, titulo, U(106), U(48), TINTA);
+    lv_obj_set_width(t, U(968) - U(140));
+    lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(t, lv_font_get_line_height(f_tarj_tit));
+
+    const char *l1 = hay && w.n_lineas > 0 ? w.linea[0] : "Sin notas guardadas";
+    const char *l2 = hay && w.n_lineas > 1 ? w.linea[1] :
+                     (hay ? "" : "Abre KindlePad para escribir");
+    const char *l3 = hay && w.n_lineas > 2 ? w.linea[2] : "";
+    const char *linea[3] = {l1, l2, l3};
+    int y = U(108);
+    for (int i = 0; i < 3; i++) {
+        if (!linea[i][0] && i > 0) continue;
+        lv_obj_t *l = texto_en(c, f_texto, linea[i], U(36), y, i == 0 && !hay ? GRIS : TINTA);
+        lv_obj_set_width(l, U(968) - U(72));
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(l, lv_font_get_line_height(f_texto));
+        y += U(42);
+    }
+    const char *pie = hay && w.pie[0] ? w.pie : "Widget de notas · KindlePad";
+    texto_en(c, f_micro, pie, U(36), U(254), GRIS_2);
+}
+
 static void construir_pagina_inicio(lv_obj_t *p) {
     char hb[16];
     hora_hm(hb, sizeof hb);
@@ -2324,7 +2470,9 @@ static void construir_pagina_inicio(lv_obj_t *p) {
     lv_image_set_scale(go, 140);
     lv_obj_align(go, LV_ALIGN_RIGHT_MID, -U(30), 0);
 
-    /* Zona central vacía; los accesos directos viven en el dock inferior. */
+    /* Widget de notas del primer add-on que lo declare y tenga widget.tsv. */
+    widget_notas_crear(p);
+    /* Los accesos directos viven en el dock inferior. */
     dock_crear(p);
 }
 
@@ -2810,6 +2958,7 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
     lino_datos_iniciar();
     lino_lanzadores_cargar();
     lino_apps_cargar();
+    acceso_apps_reconstruir();
     lino_fondos_cargar();
     calendario_iniciar_estado();
     cargar_fuentes();

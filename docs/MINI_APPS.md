@@ -1,11 +1,11 @@
 # Mini-apps y add-ons de Lino — contrato v1
 
-Estado: **fases 0–4 implementadas** (22–23 dic 2026). Contrato congelado para `api = 1`,
+Estado: **fases 0–5 implementadas** (22–23 dic 2026). Contrato congelado para `api = 1`,
 SDK gráfico con pantalla/táctil/tema/teclado, validador, escáner/registro, lanzamiento con
 vuelta a Lino y tres apps reales en repositorios propios: **Archivos**, **Calculadora** y
-**KindlePad** (0.3, hasta 2 MiB en páginas de 8 KiB). Queda pendiente la fase 5 (dock
-dinámico, acciones y widgets de add-ons). Este documento es la referencia para no acoplar
-las apps a `lino.c`.
+**KindlePad** (0.4, hasta 2 MiB en páginas de 8 KiB, con acciones y widget de notas). La
+fase 5 añade dock dinámico, acciones rápidas, widgets y cuarentena. Este documento es la
+referencia para no acoplar las apps a `lino.c`.
 
 ## 1. Dos vías de extensión
 
@@ -186,7 +186,7 @@ Todas se construyen como ejecutables independientes y se instalan copiando su ca
 | **2 — Lanzar y volver** | Hecha: `app:<id>` en `lino.sh`, cajón y Ajustes → Aplicaciones | Un add-on real abre, sale y Lino vuelve en el PW3 |
 | **3 — SDK y primera vertical** | Hecha: SDK gráfico, `construir_addon.py` y **Calculadora** en su propio repo | Calculadora se instala y funciona desde el cajón |
 | **4 — KindlePad y Archivos** | Hecha y revisada: KindlePad 0.2 (icono propio, editor de texto plano tipo Notepad con abrir/guardar como libre); Archivos en solo lectura | Ambas se instalan por separado y vuelven a Lino; KindlePad abre texto, guarda con extensión libre y conserva cambios |
-| **5 — Dock, widgets y dureza** | Asignación de add-ons al dock, acciones, widget de notas y pruebas de fallos | Reasignar persiste; widget se actualiza; borrar/crashear una app no rompe Lino |
+| **5 — Dock, widgets y dureza** | Hecha: `app:<id>` en dock/Reasignar, `actions`, widget de notas y cuarentena | Reasignar persiste; widget se actualiza; borrar/crashear una app no rompe Lino |
 
 La Fase 0 no modifica `lino.c`, `lino.sh` ni el binario actual de Lino.
 
@@ -377,3 +377,68 @@ dinámico y los widgets de add-ons. KindlePad y Archivos se añadieron en la fas
   hay Buscar/Reemplazar ni resaltado; siempre se guarda UTF-8 con LF. La página puede crecer
   hasta el total de 2 MiB; no hay repartición automática de una página que crezca mucho (el
   Deshacer está acotado por presupuesto). Archivos sigue siendo de solo lectura.
+
+
+## 13. Fase 5 — dock dinámico, acciones, widget y cuarentena (23 dic 2026)
+
+- **Manifiesto:** se añaden los campos opcionales `actions` y `widget`. `actions` admite hasta
+  4 acciones `Etiqueta|clave` separadas por `;` (etiqueta 1–32 caracteres imprimibles, clave
+  `[a-z][a-z0-9-]{0,23}` sin duplicados). `widget` es un tipo corto `[a-z][a-z0-9-]{0,23}`;
+  Lino reconoce `notas`. Siguen siendo errores las claves mal formadas, repetidas o los campos
+  desconocidos (se avisa y se ignoran). `lino_apps_validar.py` canónico y `sdk/validar_paquete.py`
+  validan ambos campos; 21 pruebas pasan.
+- **Registro:** `manifest.tsv` añade dos columnas al final (`actions`, `widget`) después de
+  `resumen`; `lino_apps.c` lee 13 columnas y admite las 11 antiguas. `LinoMiniApp` guarda
+  `acciones[4]` (etiqueta y clave) y `widget`.
+- **Dock:** *Reasignar* ofrece los seis accesos integrados y todos los add-ons instalados con su
+  icono mini 56×56 como `app:<id>`. La rejilla es de dos columnas y se desplaza si hay más de
+  seis filas. La elección se guarda en `config/accesos.tsv` y persiste entre lanzamientos de
+  Lino. Si un add-on del dock desaparece o se deshabilita, su entrada se omite al dibujar
+  (no rompe el resto) y vuelve si se reinstala. El dock sigue siendo de 5 plazas.
+- **Acciones rápidas:** la tarjeta flotante de pulsación larga de un add-on muestra sus
+  `actions` antes de Quitar/Mover/Reasignar/Cancelar. Al elegir una, Lino escribe dos líneas
+  en `/tmp/lino_lanzar` (`app:<id>` y la clave); `lino.sh` valida la clave (`[a-z0-9-]`,
+  ≤24), la pasa al lanzador como `LINO_APP_ACTION` y sigue el camino normal de app → vuelta a
+  Lino. La tarjeta sigue mostrando el nombre de la acción registrada en el manifiesto.
+- **Widget de notas:** Lino lee `data/apps/<id>/widget.tsv` solo para add-ons cuyo manifiesto
+  declara `widget=notas`. Formato: `tipo	notas`, `titulo	…`, hasta tres `linea	…` y
+  `pie	…`; las líneas `#` se ignoran y se recortan a los tamaños internos. Lino lo dibuja en
+  Inicio debajo de la tarjeta de Bible Study Hub (blanco, borde de Lino, icono de notas,
+  título, tres líneas y pie); tocar la tarjeta abre el add-on. Lino nunca escribe ese archivo.
+  La app lo reemplaza con `temp + rename`. Si el add-on declara el widget pero aún no hay
+  archivo, se ve el estado «Sin notas guardadas».
+- **KindlePad 0.4.0:** repo `lino-apps/kindlepad`, commit `34bd95c`; binario 854.384 bytes
+  md5 `d9f62f0c9e931df7be372ada3a3a0de6`. Manifiesto con
+  `actions Nueva nota|nueva; Abrir archivo|abrir` y `widget notas`. Respeta
+  `LINO_APP_ACTION=abrir` abriendo el selector de archivos al arrancar. Escribe
+  `widget.tsv` atómicamente al abrir o guardar: título = nombre del archivo, tres primeras
+  líneas no vacías del documento y pie = `KindlePad · N páginas`.
+- **Cuarentena:** `lino.sh` cuenta las salidas con código distinto de 0 por add-on en
+  `data/apps/<id>/fallos`. Tras tres consecutivas escribe `data/apps/<id>/cuarentena` con
+  epoch + 300 s, registra «addon en cuarentena 300s» y las peticiones siguientes se omiten
+  con «addon en cuarentena, no se lanza» (Lino vuelve igualmente). Una salida normal
+  (código 0) borra ambos archivos; al expirar el plazo se permite reintentar. El contador no
+  afecta a lanzadores externos.
+- **Verificado en PW3 (23 dic):** el widget aparece en Inicio aunque todavía no haya archivo
+  (estado vacío). *Ajustes → Reasignar* mostró los 3 add-ons además de los integrados; asigné
+  `app:kindlepad` al primer hueco, persistió en `config/accesos.tsv` y siguió en el dock tras
+  entrar y salir de aplicaciones. La pulsación larga de KindlePad mostró **Nueva nota** y
+  **Abrir archivo**; elegir *Abrir archivo* lanzó KindlePad con el selector de archivos.
+  Abrí `demo.txt` y el widget de Inicio pasó a mostrar su nombre y primeras líneas; después
+  borré la página, escribí `Hola`, guardé y el widget mostró `Hola` (el archivo
+  `widget.tsv` se actualizó atómicamente). Se creó un add-on temporal `prueba-falla`
+  (script que devuelve 1): tres lanzamientos volvieron a Lino con `fallos=3` y
+  `cuarentena`; el cuarto registró «addon en cuarentena, no se lanza» y Lino volvió a iniciar.
+  Luego se borró el add-on temporal y el archivo de prueba; al reiniciar el escáner volvió a
+  `addons: 3 apps`. El dock se restauró a `biblia, folio, documentos, calendario`, se borró
+  el `widget.tsv` de prueba (vuelve el estado vacío) y el PW3 quedó en la biblioteca de stock
+  limpia, `FL=13`, `PS=0`. Capturas `126`…`134`.
+- **Hashes Lino:** binario 1.016.976 bytes md5 `ba9872dab9727f42e6061ff136e48aab`;
+  `lino.sh` 11.306 bytes md5 `788259939f847fcb3b08f9a6de64b7ca`; `lino_apps.py`
+  `c643ee89ba68b5d518fab1a25bbfd6c1`; `lino_apps_validar.py`
+  `f9b9bb2e961ef02042851447c9d616a6`.
+- **Límites de la fase:** el widget dibujado es el tipo «notas» (se muestra el primer add-on
+  habilitado que lo declare); no hay reordenación múltiple de widgets ni widgets genéricos por
+  archivo sin manifiesto. La cuarentena es local al supervisor y expira a 300 s; no hay UI
+  para levantar/ocultar apps salvo `.disabled` y Reasignar. La eliminación de un add-on en el
+  dock se omite sin borrar la entrada de `accesos.tsv` (si vuelve, reaparece).

@@ -747,3 +747,34 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
   Se recuperó con un apagado/encendido manual; no forma parte del arreglo.
 - Pendiente de fases posteriores: Fase 5 (dock/acciones/widgets), Buscar/Reemplazar y
   resaltado de sintaxis, y encodings de guardado distintos de UTF-8.
+
+
+### Fase 5 — dock de add-ons, acciones, widget de notas y cuarentena (23 dic 2026)
+
+- **Contrato:** manifiesto opcional `actions` (hasta 4 `Etiqueta|clave`) y `widget`
+  (`notas`). `manifest.tsv` añade `actions` y `widget`; el lector de Lino admite también las
+  filas antiguas de 11 columnas. `lino_apps_validar.py` valida ambos campos (21 pruebas OK).
+- **Dock:** Reasignar muestra los add-ons con su icono mini como `app:<id>` en una rejilla
+  desplazable y persiste en `config/accesos.tsv`. La entrada de un add-on ausente/deshabilitado
+  se omite sin romper el resto del dock. La pulsación larga de KindlePad mostró sus acciones
+  `Nueva nota` y `Abrir archivo`; ésta exporta `LINO_APP_ACTION=abrir` y KindlePad 0.4 abre
+  directamente el selector de archivos.
+- **Widget de notas:** Lino lee `data/apps/<id>/widget.tsv` (`tipo=notas`, `titulo`, hasta 3
+  `linea`, `pie`) y lo dibuja en Inicio debajo de Bible Study Hub. KindlePad 0.4 lo escribe
+  atómicamente al abrir o guardar. PW3: primero se vio «Sin notas guardadas»; tras abrir
+  `demo.txt` mostró nombre y tres líneas; tras borrar la página, escribir `Hola` y guardar,
+  mostró `Hola`. Tocar la tarjeta abre KindlePad. Lino nunca escribe el widget.
+- **Cuarentena:** `lino.sh` cuenta salidas con error por add-on (`data/apps/<id>/fallos`);
+  tres seguidas crean `cuarentena` (epoch +300 s) y los intentos posteriores se omiten con
+  «addon en cuarentena, no se lanza». Una salida 0 limpia ambos; al caducar se permite
+  reintentar. El add-on temporal `prueba-falla` falló tres veces sin tumbar Lino; el cuarto
+  intento se bloqueó y Lino volvió a iniciar. El add-on se borró después.
+- **Estado final:** dock original restaurado (`biblia, folio, documentos, calendario`),
+  `widget.tsv` de prueba eliminado y demo borrada; escaneo `addons: 3 apps`; PW3 en biblioteca
+  de stock limpia, `FL=13`, `PS=0`. Hashes: Lino 1.016.976 bytes md5
+  `ba9872dab9727f42e6061ff136e48aab`; `lino.sh` md5 `788259939f847fcb3b08f9a6de64b7ca`;
+  KindlePad 0.4.0 854.384 bytes md5 `d9f62f0c9e931df7be372ada3a3a0de6` (commit `34bd95c`);
+  capturas `126`…`134`.
+- **Límites:** un solo tipo de widget (`notas`, el primer add-on habilitado que lo declare),
+  sin reordenar widgets; la cuarentena expira a los 300 s y no hay UI para levantarla; borrar
+  un add-on del dock no borra su id de `accesos.tsv` (si se reinstala, reaparece).

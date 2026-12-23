@@ -89,6 +89,21 @@ Opciones añadidas en la revisión 0.2:
   add-ons) repintó el framebuffer (`kp_fb_ajeno()`) y, en tal caso, devuelve el último
   cuadro de la app con `kp_fb_restaurar()`. No hay que hacer nada en la app.
 
+## Fase 5: acciones y widget
+
+- `lino-app.tsv` admite los campos opcionales `actions` (hasta 4 `Etiqueta|clave` separadas
+  por `;`) y `widget` (tipo corto; `notas` es el único que Lino dibuja actualmente).
+  `lino_apps_validar.py` los valida; `manifest.tsv` los pasa en dos columnas nuevas al final.
+- Una acción del dock se lanza con `LINO_APP_ACTION=<clave>` en el entorno. Si la app
+  pública acciones debe leer esa variable al arrancar y comportarse en consecuencia; sin
+  acción, la variable llega vacía.
+- Un widget de notas se activa declarando `widget notas` y escribiendo de forma atómica
+  `LINO_APP_DATA/widget.tsv` (`tipo	notas`, `titulo`, hasta tres `linea`, `pie`). Lino solo
+  lo lee al construir Inicio; la app debe actualizarlo al cambiar el contenido que quiera
+  mostrar.
+- El supervisor pone en cuarentena 300 s un add-on tras 3 salidas con código distinto de 0
+  (`data/apps/<id>/fallos` y `data/apps/<id>/cuarentena`). Una salida normal limpia ambos.
+
 Pruebas del contrato:
 
 ```powershell
@@ -100,10 +115,11 @@ python -m unittest discover -s sdk/pruebas -v
 1. ~~Fase 1: escáner y registro (`lino_apps.py`, `lino_apps.c/.h`).~~ Hecha.
 2. ~~Fase 2: `app:<id>` en el supervisor, cajón de apps y vuelta a Lino.~~ Hecha.
 3. ~~Fase 3: biblioteca de interfaz y **Calculadora** como primera app.~~ Hecha.
-4. ~~Fase 4: **KindlePad** y **Archivos** en solo lectura.~~ Hecha; KindlePad 0.3 es un editor
-   de texto plano tipo Notepad con abrir/guardar como libre y hasta 2 MiB en páginas de 8 KiB
-   (revisión del 23 dic 2026).
-5. Fase 5: dock dinámico, acciones y widgets de add-ons.
+4. ~~Fase 4: **KindlePad** y **Archivos** en solo lectura.~~ Hecha; KindlePad 0.4 es un editor
+   de texto plano tipo Notepad con abrir/guardar como libre, hasta 2 MiB en páginas de 8 KiB,
+   acciones rápidas y widget de notas (revisión del 23 dic 2026).
+5. ~~Fase 5: dock dinámico, acciones y widgets de add-ons.~~ Hecha el 23 dic 2026; ver
+   [`docs/MINI_APPS.md`](../docs/MINI_APPS.md) sección 13.
 
 Para probar un paquete en el PW3, copia su carpeta en `/mnt/us/lino/apps/` y reinicia Lino;
 en el siguiente escaneo aparece en el cajón. Un `.disabled` dentro de la carpeta lo oculta.

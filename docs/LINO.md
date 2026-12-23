@@ -523,6 +523,33 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   un diálogo «Collecting Debug Info» de KPPMainAppV2 y el PW3 hubo que apagarlo a mano; se
   recuperó limpio. Capturas `115`…`117` y `125`.
 
+- **Fase 5 — dock, acciones, widget de notas y cuarentena (23 dic 2026):** manifiesto
+  opcional `actions` (≤4 `Etiqueta|clave`) y `widget` (`notas`); `manifest.tsv` añade dos
+  columnas y `lino_apps.c` lee 13 (compatible con las 11 antiguas). **Reasignar** ofrece los
+  add-ons con su icono mini como `app:<id>`; persiste en `config/accesos.tsv`. La tarjeta de
+  pulsación larga muestra las acciones del add-on; al elegir una se escriben dos líneas en
+  `/tmp/lino_lanzar`, `lino.sh` valida la clave y la pasa como `LINO_APP_ACTION`. Lino dibuja
+  el widget de notas de Inicio a partir de `data/apps/<id>/widget.tsv` (solo lectura; tipo
+  `notas`, título, ≤3 líneas y pie), pulsando abre el add-on. Si el add-on declara widget y
+  aún no hay archivo se muestra «Sin notas guardadas». `lino.sh` cuenta las salidas con error
+  en `data/apps/<id>/fallos`; tres consecutivas escriben `cuarentena` (epoch +300 s) y las
+  peticiones se omiten con «addon en cuarentena, no se lanza»; una salida 0 lo limpia.
+  **KindlePad 0.4.0** (commit `34bd95c`, binario 854.384 bytes md5
+  `d9f62f0c9e931df7be372ada3a3a0de6`) declara dos acciones y `widget notas`, abre el selector
+  con `LINO_APP_ACTION=abrir` y escribe `widget.tsv` atómicamente al abrir o guardar.
+  **PW3:** el widget existió vacío y luego mostró `demo.txt` y sus tres líneas; tras borrar la
+  página, escribir `Hola` y guardar mostró `Hola`. Reasigné el primer hueco a KindlePad y
+  persistió; el menú mostró **Nueva nota** y **Abrir archivo**, y éste abrió KindlePad en el
+  selector. El add-on temporal `prueba-falla` (que devuelve 1) se lanzó tres veces: Lino
+  volvió cada vez, `fallos=3` y `cuarentena`; el cuarto intento se bloqueó y Lino volvió a
+  iniciar. Después se borraron el add-on temporal y la demo, se restauró el dock original y se
+  quitó el `widget.tsv` de prueba: el escáner volvió a `addons: 3 apps` y el PW3 quedó en la
+  biblioteca de stock limpia, `FL=13`, `PS=0`. **Hashes actuales:** Lino 1.016.976 bytes md5
+  `ba9872dab9727f42e6061ff136e48aab`; `lino.sh` 11.306 bytes md5
+  `788259939f847fcb3b08f9a6de64b7ca`; `lino_apps.py` md5
+  `c643ee89ba68b5d518fab1a25bbfd6c1`; `lino_apps_validar.py` md5
+  `f9b9bb2e961ef02042851447c9d616a6`. Capturas `126`…`134`.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
@@ -537,7 +564,8 @@ Calculadora `85_fase11_pw3_cajon_calculadora.png` … `92_fase11_pw3_calculadora
 y las de Fase 4 `93_fase12_pw3_cajon_tres_addons.png` … `101_fase12_pw3_archivos_detalle.png`,
 y la revisión KindlePad 0.2 `102_fase13_pw3_kindlepad_editor_inicial.png` …
 `114_fase13_pw3_kindlepad_nuevo_tras_descartar.png`, y la revisión 0.3 + salida de Lino
-`115_fase14_stock_sucia_antes.png` … `125_fase14_stock_final_limpia.png`;
+`115_fase14_stock_sucia_antes.png` … `125_fase14_stock_final_limpia.png`, y la Fase 5
+`126_fase15_pw3_inicio_widget.png` … `134_fase15_stock_final_limpio.png`;
 capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
@@ -563,17 +591,19 @@ prototipo; no forman parte del binario.
   y KindleForge. Los launchers sin `# DontUseFBInk` (como `toggle-ads.sh`, que reinicia el
   Kindle) no se listan como aplicaciones. El dock mantiene su catálogo de accesos y
   «Documentos del Kindle» como salida a la biblioteca de Amazon.
-- **Mini-apps add-on — fases 0–4 hechas:** contrato `api = 1` en [`MINI_APPS.md`](MINI_APPS.md),
+- **Mini-apps add-on — fases 0–5 hechas:** contrato `api = 1` en [`MINI_APPS.md`](MINI_APPS.md),
   SDK gráfico en `sdk/runtime`, escáner/validador/registro, lanzamiento `app:<id>` con retorno
-  desde el cajón y Ajustes → Aplicaciones. **Archivos**, **Calculadora** y **KindlePad**
-  están instaladas y probadas en el PW3. Queda la fase 5: dock dinámico, acciones y widgets
-  de add-ons. El habilitar/deshabilitar se hace por ahora con `.disabled`; no hay toggle en
-  la UI. KindlePad 0.3 es un editor de texto plano paginado de hasta 2 MiB con confirmación
-  de cambios; Deshacer/Rehacer se limita a la página actual. Archivos es de solo lectura. El
-  runtime del SDK es táctil y de una pantalla; no cubre powerd/reposo ni cruceta K4.
-  Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c` y no se migran en
-  esta ruta. La salida a Amazon restaura la copia previa al pausado y espera al GC16; la
-  biblioteca vuelve limpia y responde.
+  desde el cajón y Ajustes → Aplicaciones. **Archivos**, **Calculadora** y **KindlePad 0.4**
+  están instaladas y probadas en el PW3. El dock admite add-ons como `app:<id>` y persiste;
+  las acciones del manifiesto pasan por `LINO_APP_ACTION`; el widget de notas lee
+  `widget.tsv`; una app con 3 salidas con error seguidas entra en cuarentena 300 s. El
+  habilitar/deshabilitar se hace por ahora con `.disabled`; no hay toggle en la UI. KindlePad
+  es un editor de texto plano paginado de hasta 2 MiB con confirmación de cambios;
+  Deshacer/Rehacer se limita a la página actual. Archivos es de solo lectura. El runtime del
+  SDK es táctil y de una pantalla; no cubre powerd/reposo ni cruceta K4. Calendario, Ajustes y
+  Acerca de Lino siguen compilados dentro de `lino.c` y no se migran en esta ruta. La salida a
+  Amazon restaura la copia previa al pausado y espera al GC16; la biblioteca vuelve limpia y
+  responde.
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.

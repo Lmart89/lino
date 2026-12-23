@@ -42,13 +42,16 @@ ajustes rápidos.
     [`fondos_ejemplo/`](fondos_ejemplo/).
 - **Dos páginas de inicio:** Inicio y **Agenda**, a la que se llega deslizando a la izquierda.
   Al pie: indicador de páginas, ayuda contextual y **Organizar**.
-- **Mini-apps add-on (fases 0–4):** contrato `api = 1` y SDK gráfico en `sdk/` para apps
+- **Mini-apps add-on (fases 0–5):** contrato `api = 1` y SDK gráfico en `sdk/` para apps
   separadas con su propio binario, repositorio e icono. El escáner `lino_apps.py` valida
   `/mnt/us/lino/apps/<id>/`, genera iconos A8 y lanzadores; Lino las lista primero en el
   cajón y en **Ajustes → Aplicaciones**. Al tocar una, Lino sale con 42, el supervisor la
   ejecuta manteniendo Amazon en pausa y al salir reescanea y vuelve a Lino. En el PW3 están
-  instaladas **Archivos** (explorador de solo lectura), **Calculadora** y **KindlePad 0.3**
-  (editor de texto plano tipo Notepad: archivos de hasta 2 MiB en páginas, con extensión libre).
+  instaladas **Archivos** (explorador de solo lectura), **Calculadora** y **KindlePad 0.4**
+  (editor de texto plano tipo Notepad: archivos de hasta 2 MiB en páginas, con extensión libre,
+  acciones rápidas en el dock y widget de notas). Un add-on puede ocupar un hueco del dock
+  como `app:<id>`, ofrecer acciones y alimentar un widget de solo lectura; una app que falla
+  tres veces seguidas entra en cuarentena temporal.
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
   parte inferior abre el cajón de aplicaciones; tocar o deslizar hacia abajo desde la barra
   superior abre el panel de control.
@@ -332,6 +335,29 @@ encima de las apps. La prueba forzó un reinicio de diagnóstico del PW3; se rec
 apagado/encendido manual y los archivos temporales se eliminaron. Capturas `115`…`125` en
 `docs/capturas/`.
 
+**Fase 5 — dock de add-ons, acciones, widget de notas y cuarentena, verificada el 23 de
+diciembre de 2026:** Lino 0.3 (binario 1.016.976 bytes md5
+`ba9872dab9727f42e6061ff136e48aab`; `lino.sh` 11.306 bytes md5
+`788259939f847fcb3b08f9a6de64b7ca`; `lino_apps.py` md5
+`c643ee89ba68b5d518fab1a25bbfd6c1`; `lino_apps_validar.py` md5
+`f9b9bb2e961ef02042851447c9d616a6`). Contrato: manifiesto opcional `actions` (hasta 4
+`Etiqueta|clave` separadas por `;`) y `widget` (`notas`); `manifest.tsv` añade dos columnas.
+**Reasignar** incluye los add-ons con su icono y guarda `app:<id>` en `config/accesos.tsv`;
+persiste entre lanzamientos. La pulsación larga de KindlePad mostró sus acciones **Nueva
+nota** y **Abrir archivo**; ésta pasó por `LINO_APP_ACTION` y abrió KindlePad 0.4.0
+(commit `34bd95c`; binario 854.384 bytes md5 `d9f62f0c9e931df7be372ada3a3a0de6`) directamente
+en el selector de archivos. KindlePad escribe atómicamente `data/apps/kindlepad/widget.tsv`;
+Lino lo lee y dibuja el widget en Inicio debajo de Bible Study Hub: primero «Sin notas
+guardadas» (sin archivo), después `demo.txt` con sus tres líneas y tras borrar la página,
+teclear `Hola` y guardar mostró `Hola` (se actualizó). La tarjeta abre KindlePad. Un add-on
+temporal `prueba-falla` que sale con código 1 se lanzó tres veces: Lino volvió cada vez y
+dejó `fallos=3` y `cuarentena`; el cuarto intento se omitió con «addon en cuarentena, no se
+lanza» y Lino volvió a iniciar. Luego se borraron add-on, demo y `widget.tsv`; el siguiente
+escaneo dio `addons: 3 apps`; se restauró el dock original (`biblia, folio, documentos,
+calendario`) y el PW3 quedó en su biblioteca de stock limpia, `FL=13`, `PS=0`. Capturas
+`126`…`134` en `docs/capturas/`. Detalle: `docs/MINI_APPS.md` sección 13 y
+[`docs/LINO.md`](docs/LINO.md).
+
 **Fases 1–2 de add-ons — verificadas el 22 de diciembre de 2026** (build de 1.011.088 bytes,
 md5 `6a74788295402cbe35710b2d39fabc79`; `lino.sh`
 `291281e18c772c17bfcfaf8d5716cfd2`; `lino_apps.py` `07ea2500fce148e612cbff6e18498c55`;
@@ -353,16 +379,18 @@ recomendada antes de dar la Fase 2 por cerrada al 100 %.
 
 Pendiente / mejoras abiertas:
 
-- **Mini-apps add-on:** fases 0–4 hechas y probadas (contrato, escáner/registro, lanzamiento y
-  vuelta, SDK gráfico, **Calculadora**, **Archivos** y **KindlePad 0.3** en repositorios
-  propios e instalados en el PW3). Queda la Fase 5 (dock dinámico, acciones rápidas, widgets
-  de add-ons). Tampoco hay aún interruptor UI de habilitar/deshabilitar: se usa `.disabled`.
-  KindlePad 0.3 es un editor de texto plano paginado de hasta 2 MiB, con extensión libre;
-  Deshacer/Rehacer se limita a la página actual. Archivos es deliberadamente de solo lectura
-  y no abre contenidos. Las apps tienen su propio código, repositorio y binario ARM; no se
-  enlazan dentro de `lino.c`. El runtime gráfico del SDK es táctil y de una pantalla;
-  powerd/reposo y la cruceta de K4 quedan para más adelante. La salida de Lino a Amazon
-  restaura la copia previa al pausado y espera al GC16; la UI vuelve limpia y responde.
+- **Mini-apps add-on:** fases 0–5 hechas y probadas (contrato, escáner/registro, lanzamiento y
+  vuelta, SDK gráfico, **Archivos**, **Calculadora** y **KindlePad 0.4**, dock dinámico,
+  acciones rápidas, widget de notas y cuarentena, todo en el PW3). Tampoco hay aún interruptor
+  UI de habilitar/deshabilitar: se usa `.disabled`; la cuarentena por fallos es automática
+  (3 salidas con error consecutivas, 300 s). El widget dibujado es de tipo `notas` y uno
+  activo; no hay aún widgets genéricos ni reordenación de widgets. KindlePad es un editor de
+  texto plano paginado de hasta 2 MiB, con extensión libre; Deshacer/Rehacer se limita a la
+  página actual y guarda `widget.tsv` al abrir o guardar. Archivos es deliberadamente de solo
+  lectura. Las apps tienen su propio código, repositorio y binario ARM; no se enlazan dentro
+  de `lino.c`. El runtime gráfico del SDK es táctil y de una pantalla; powerd/reposo y la
+  cruceta de K4 quedan para más adelante. La salida de Lino a Amazon restaura la copia previa
+  al pausado y espera al GC16; la UI vuelve limpia y responde.
 - **App interna:** Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c`;
   no es requisito para los add-ons y se decidirá más adelante si se migran.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el comportamiento de brillo 0 y 24 en el

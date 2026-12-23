@@ -17,17 +17,33 @@ from pathlib import Path, PurePosixPath
 API_SOPORTADA = 1
 MANIFIESTO = "lino-app.tsv"
 CAMPOS_OBLIGATORIOS = ("id", "name", "version", "api", "exec", "icon")
-CAMPOS_CONOCIDOS = set(CAMPOS_OBLIGATORIOS) | {"summary"}
+CAMPOS_CONOCIDOS = set(CAMPOS_OBLIGATORIOS) | {"summary", "actions", "widget"}
 
 RE_ID = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
 RE_VERSION = re.compile(
     r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z][0-9A-Za-z.-]*)?$"
 )
 RE_CLAVE = re.compile(r"^[a-z][a-z0-9_-]*$")
+RE_ACCION_CLAVE = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
+RE_WIDGET = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
 
 
 def _texto_visible(valor: str) -> bool:
     return all(c.isprintable() for c in valor)
+
+
+def acciones_declaradas(valor: str) -> list[tuple[str, str]]:
+    """Devuelve [(etiqueta, clave)] de un campo `actions` ya validado."""
+    res: list[tuple[str, str]] = []
+    if not valor:
+        return res
+    for trozo in valor.split(";"):
+        trozo = trozo.strip()
+        if not trozo or "|" not in trozo:
+            continue
+        etiqueta, clave = (x.strip() for x in trozo.split("|", 1))
+        res.append((etiqueta, clave))
+    return res
 
 
 def _ruta_relativa(valor: str, etiqueta: str, carpeta: Path, errores: list[str]):
@@ -119,6 +135,35 @@ def validar_paquete(carpeta: str | os.PathLike[str]) -> dict:
     if "summary" in datos:
         if not summary or len(summary) > 140 or not _texto_visible(summary):
             errores.append("summary debe tener 1–140 caracteres imprimibles")
+
+    if "actions" in datos:
+        valor = datos["actions"]
+        if not valor or not _texto_visible(valor):
+            errores.append("actions: debe ser texto imprimible no vacío")
+        else:
+            trozos = valor.split(";")
+            if len(trozos) > 4:
+                errores.append("actions: máximo 4 acciones rápidas")
+            claves: set[str] = set()
+            for i, trozo in enumerate(trozos, 1):
+                trozo = trozo.strip()
+                if trozo.count("|") != 1:
+                    errores.append(f"actions:{i}: usa «Etiqueta|clave»")
+                    continue
+                etiqueta, clave = (x.strip() for x in trozo.split("|", 1))
+                if not etiqueta or len(etiqueta) > 32 or not _texto_visible(etiqueta):
+                    errores.append(f"actions:{i}: etiqueta vacía o de más de 32 caracteres")
+                if not RE_ACCION_CLAVE.fullmatch(clave):
+                    errores.append(f"actions:{i}: clave no válida «{clave}»")
+                elif clave in claves:
+                    errores.append(f"actions:{i}: clave repetida «{clave}»")
+                else:
+                    claves.add(clave)
+
+    if "widget" in datos:
+        valor = datos["widget"]
+        if not valor or not _texto_visible(valor) or not RE_WIDGET.fullmatch(valor):
+            errores.append("widget: usa un tipo corto en minúsculas, p. ej. notas")
 
     version = datos.get("version", "")
     if version and not RE_VERSION.fullmatch(version):

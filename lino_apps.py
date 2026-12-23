@@ -142,7 +142,8 @@ def escanear():
         usados.update((icono, mini_n, lanzar))
         ids.add(idv)
         filas.append((idv, app["name"], app["version"], str(val.API_SOPORTADA),
-                      icono, ANCHO, ALTO, mini_n, MINI_ANCHO, MINI_ALTO, app.get("summary", "")))
+                      icono, ANCHO, ALTO, mini_n, MINI_ANCHO, MINI_ALTO,
+                      app.get("summary", ""), app.get("actions", ""), app.get("widget", "")))
 
     # Limpiar caché antigua que ya no corresponde a ningún add-on.
     try:
@@ -160,7 +161,8 @@ def escanear():
     tmp = manifiesto + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         f.write("# Lino addons - generado por lino_apps.py\n")
-        f.write("# id\tnombre\tversion\tapi\ticono\tAncho\tAlto\ticono_mini\tMiniAncho\tMiniAlto\tresumen\n")
+        f.write("# id\tnombre\tversion\tapi\ticono\tAncho\tAlto\ticono_mini\tMiniAncho\tMiniAlto\t"
+                "resumen\tactions\twidget\n")
         for fila in filas:
             f.write("\t".join(str(x) for x in fila) + "\n")
     os.replace(tmp, manifiesto)

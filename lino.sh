@@ -87,6 +87,47 @@ reactivar_para_app() {
     usleep 250000 2>/dev/null || sleep 1
 }
 
+# Cuarentena de add-ons: tres salidas con error consecutivas bloquean el
+# lanzamiento durante 300 s. Una salida normal limpia el contador. El archivo
+# de cuarentena es data/apps/<id>/cuarentena (epoch hasta el que bloquea).
+addon_en_cuarentena() {
+    _id="$1"
+    [ -n "${_id}" ] || return 1
+    _base="${DIR}/data/apps/${_id}"
+    _cu="${_base}/cuarentena"
+    if [ -f "${_cu}" ]; then
+        _hasta=$(cat "${_cu}" 2>/dev/null)
+        _ahora=$(date +%s)
+        case "${_hasta}" in
+            ''|*[!0-9]*) rm -f "${_cu}" ;;
+            *) if [ "${_ahora}" -lt "${_hasta}" ]; then return 0; fi
+               rm -f "${_cu}" ;;
+        esac
+    fi
+    return 1
+}
+
+registrar_resultado_addon() {
+    _rc="$1"
+    _id="$2"
+    [ -n "${_id}" ] || return 0
+    _base="${DIR}/data/apps/${_id}"
+    mkdir -p "${_base}" 2>/dev/null
+    if [ "${_rc}" -eq 0 ]; then
+        rm -f "${_base}/fallos" "${_base}/cuarentena"
+        return 0
+    fi
+    _n=0
+    [ -f "${_base}/fallos" ] && _n=$(cat "${_base}/fallos" 2>/dev/null)
+    case "${_n}" in ''|*[!0-9]*) _n=0 ;; esac
+    _n=$((_n + 1))
+    echo "${_n}" >"${_base}/fallos"
+    if [ "${_n}" -ge 3 ]; then
+        echo $(( $(date +%s) + 300 )) >"${_base}/cuarentena"
+        echo "addon en cuarentena 300s: ${_id} (fallos=${_n}, rc=${_rc})" >>"${LOG}"
+    fi
+}
+
 # Ejecuta nuestro lanzador generado (runtime propio de Lino) y espera a que la
 # app cierre. El generador solo extrajo comando/argumentos del .sh original.
 # Si el lanzador vuelve antes que su app (por ejemplo, porque la arrancó con
@@ -96,12 +137,13 @@ ejecutar_lanzador() {
     ruta_lanzador="$1"
     log_apps="${2:-${DIR}/logs/lanzadores.log}"
     reanimar_amazon="${3:-1}"
+    accion_app="${4:-}"
     pids_antes="/tmp/lino_pids_antes.$$"
     # Add-ons nativos: la interfaz de Amazon sigue pausada; la app dibuja en
     # el framebuffer como Lino. Apps externas (GTK/X11) sí la necesitan activa.
     if [ "${reanimar_amazon}" = "1" ]; then reactivar_para_app; fi
     listar_pids >"${pids_antes}"
-    ( cd "${DIR}" && "$ruta_lanzador" >>"${log_apps}" 2>&1 ) &
+    ( cd "${DIR}" && LINO_APP_ACTION="${accion_app}" "$ruta_lanzador" >>"${log_apps}" 2>&1 ) &
     pid_lanzador=$!
     wait "${pid_lanzador}"
     log_local=$?
@@ -111,6 +153,7 @@ ejecutar_lanzador() {
         # Add-on Lino: el lanzador generado hace exec del binario, así que wait
         # ya ha esperado a la app. No se aplica el watchdog de procesos nuevos
         # (que aquí confundiría kworkers o sesiones SSH con la app).
+        registrar_resultado_addon "${log_local}" "${addon_id}"
         rm -f "${pids_antes}"
         return
     fi
@@ -177,8 +220,16 @@ while :; do
     echo "lino salida: ${rc}" >>"${LOG}"
     [ "${rc}" -eq 42 ] || break
     app=""
-    IFS= read -r app </tmp/lino_lanzar 2>/dev/null || true
+    accion=""
+    { IFS= read -r app; IFS= read -r accion; } </tmp/lino_lanzar 2>/dev/null || true
     echo "app solicitada: ${app}" >>"${LOG}"
+    [ -n "${accion}" ] && echo "accion solicitada: ${accion}" >>"${LOG}"
+    # Las acciones rápidas son claves cortas validadas por el escáner; aun así
+    # no dejamos pasar nada que no sea [a-z0-9-] ni más de 24 caracteres.
+    case "${accion}" in
+        ""|*[!a-z0-9-]*) accion="" ;;
+        *) accion=$(printf '%.24s' "${accion}") ;;
+    esac
     ruta=""
     es_addon=0
     addon_id=""
@@ -198,10 +249,12 @@ while :; do
         /mnt/us/lino/cache/lanzadores/lanzar_*.sh|/mnt/us/lino/cache/apps/lanzar_*.sh) ;;
         *) ruta="" ;;
     esac
-    if [ -n "${ruta}" ] && [ -f "${ruta}" ]; then
+    if [ "${es_addon}" = "1" ] && [ -n "${ruta}" ] && addon_en_cuarentena "${addon_id}"; then
+        echo "addon en cuarentena, no se lanza: ${addon_id}" >>"${LOG}"
+    elif [ -n "${ruta}" ] && [ -f "${ruta}" ]; then
         if [ "${es_addon}" = "1" ]; then
             echo "addon solicitado: ${addon_id}" >>"${LOG}"
-            ejecutar_lanzador "${ruta}" "${DIR}/logs/apps/${addon_id}.log" 0
+            ejecutar_lanzador "${ruta}" "${DIR}/logs/apps/${addon_id}.log" 0 "${accion}"
         else
             ejecutar_lanzador "${ruta}"
         fi

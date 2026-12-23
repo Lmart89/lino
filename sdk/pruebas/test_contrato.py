@@ -56,10 +56,30 @@ class ContratoTest(unittest.TestCase):
 
     def test_campo_futuro_avisa(self):
         with self.manifiesto().open("a", encoding="utf-8") as f:
-            f.write("\nwidget      resumen\n")
+            f.write("\ncapabilities extra\n")
         r = validar_paquete(self.pkg)
         self.assertTrue(r["ok"])
-        self.assertTrue(any("widget" in a for a in r["avisos"]))
+        self.assertTrue(any("capabilities" in a for a in r["avisos"]))
+
+    def test_acciones_y_widget_validos(self):
+        with self.manifiesto().open("a", encoding="utf-8") as f:
+            f.write("\nactions     Nueva nota|nueva; Abrir archivo|abrir\nwidget      notas\n")
+        r = validar_paquete(self.pkg)
+        self.assertTrue(r["ok"], r["errores"])
+        self.assertEqual(r["datos"]["widget"], "notas")
+        self.assertIn("Nueva nota|nueva", r["datos"]["actions"])
+
+    def test_accion_invalida(self):
+        with self.manifiesto().open("a", encoding="utf-8") as f:
+            f.write("\nactions     Nueva nota|Nueva Nota\n")
+        r = validar_paquete(self.pkg)
+        self.assertFalse(r["ok"])
+
+    def test_widget_invalido(self):
+        with self.manifiesto().open("a", encoding="utf-8") as f:
+            f.write("\nwidget      Widget con espacios\n")
+        r = validar_paquete(self.pkg)
+        self.assertFalse(r["ok"])
 
     def test_falta_exec(self):
         self.manifiesto().write_text(
