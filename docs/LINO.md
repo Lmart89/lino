@@ -490,6 +490,39 @@ Fecha: 21 dic 2026. PW3 5.16.2.1.1, framebuffer 1072 × 1448, tinta `mxc_epdc_fb
   diálogo de cambios sin guardar. Los archivos temporales se borraron y el PW3 quedó con Lino
   en Inicio, FL=13, PS=0. Capturas `102`…`114`.
 
+- **KindlePad 0.3.0 — hasta 2 MiB en páginas de 8 KiB (23 dic 2026):** repo
+  `lino-apps/kindlepad`, commit `64fa533`, binario **852.752 bytes** md5
+  `67c2e590a6c805ca97eee29d872645ae`. Límite duro de **2.097.152 bytes**; un archivo mayor se
+  rechaza con aviso (no se trunca) y una edición que supere el límite se revierte con
+  «Límite de 2 MiB alcanzado». La barrera se valida en bytes UTF-8 (no solo el `max_length`
+  de LVGL, que cuenta caracteres). El texto se reparte al abrir en páginas de unos **8 KiB**
+  (~≤400 páginas) sin partir caracteres; la barra muestra **Página X de Y** y botones
+  **Ir a**, **Anterior**, **Siguiente**. Las páginas de 64 KiB tardaban minutos en LVGL; con
+  8 KiB la carga del archivo de 2 MiB tarda unos segundos. **Deshacer/Rehacer solo afectan a
+  la página actual** (24 niveles y 4 MiB de presupuesto; se limpian al cambiar de página);
+  las demás ediciones se conservan en memoria y `Guardar` concatena todas las páginas. En
+  *Editar* se renombra a **Borrar página**. **PW3 (23 dic):** `exacto_2m.txt` 2.097.152 B →
+  **259 páginas**, `grande.txt` 2.000.000 B → **247**; con el archivo exacto cargado, teclear
+  una letra la revirtió y mostró «Límite de 2 MiB alcanzado»; `exceso_2m.txt` 2.097.153 B fue
+  rechazado («El archivo supera el límite de 2 MiB»); en `grande.txt` se editó la página 1,
+  se pasó a la 2 y Deshacer mostró «Nada que deshacer en esta página»; al volver y guardar,
+  el archivo remoto pasó a 2.000.001 bytes con el md5 esperado; **Ir a** llevó de la página
+  1 a la **247 de 247**. Los archivos temporales se borraron. Capturas `118`…`124`.
+- **Salida de Lino a la biblioteca — restauración limpia (23 dic 2026):** el fallo se
+  reprodujo al pulsar *Ajustes → Salir a la biblioteca*: la franja superior conservaba restos
+  de Lino (hora duplicada y trama) y la biblioteca no respondía a los toques. La copia de
+  framebuffer se tomaba en `kp_crear()` **después** de que `lino.sh` ocultara la barra de
+  estado y parara awesome, así que estaba a medias. Ahora `lino.sh` guarda `/dev/fb0` en
+  `/tmp/lino_fb_entrada.raw` antes de `pausar_interfaz` y exporta `LINO_FB_ENTRADA`;
+  `kindle_pantalla.c` carga esa copia y `kp_cerrar()` llama `kp_esperar()` para que el GC16
+  termine antes de reanudar la UI. **Binario Lino 1.011.296 bytes md5
+  `fe3e9f9f9865abf04bcc48c46d1a786d`; `lino.sh` 9.307 bytes md5
+  `582edb3f4a6c9f970d2d88f27fa144b7`.** Tras salir, captura `116` limpia y el toque en el menú
+  superior de la biblioteca lo abrió (captura `117`); `awesome`, `JunoStatusBarDriver` y `cvm`
+  quedaron en estado S. Durante el diagnóstico se reinició el framework por error: produjo
+  un diálogo «Collecting Debug Info» de KPPMainAppV2 y el PW3 hubo que apagarlo a mano; se
+  recuperó limpio. Capturas `115`…`117` y `125`.
+
 Capturas reales del PW3 en `docs/capturas/01_inicio.png` … `29_fase1_pw3_panel_brillo.png`,
 `38_fase3_pw3_inicio_dock.png` … `47_fase3_pw3_bsh.png`,
 `48_fase4_pw3_cajon_lanzadores.png` … `50_fase4_pw3_folio_vuelve_lino.png`,
@@ -503,7 +536,8 @@ add-ons `80_fase10_pw3_cajon_addon.png` … `84_fase10_host_ajustes_apps.png`, y
 Calculadora `85_fase11_pw3_cajon_calculadora.png` … `92_fase11_pw3_calculadora_borrar.png`,
 y las de Fase 4 `93_fase12_pw3_cajon_tres_addons.png` … `101_fase12_pw3_archivos_detalle.png`,
 y la revisión KindlePad 0.2 `102_fase13_pw3_kindlepad_editor_inicial.png` …
-`114_fase13_pw3_kindlepad_nuevo_tras_descartar.png`;
+`114_fase13_pw3_kindlepad_nuevo_tras_descartar.png`, y la revisión 0.3 + salida de Lino
+`115_fase14_stock_sucia_antes.png` … `125_fase14_stock_final_limpia.png`;
 capturas del arnés de
 Fase 2 en `docs/capturas/30_fase2_…` … `36_fase2_organizar.png`.
 Los renders de escritorio (`host_*.png`) se hicieron con el arnés de host durante el
@@ -534,10 +568,12 @@ prototipo; no forman parte del binario.
   desde el cajón y Ajustes → Aplicaciones. **Archivos**, **Calculadora** y **KindlePad**
   están instaladas y probadas en el PW3. Queda la fase 5: dock dinámico, acciones y widgets
   de add-ons. El habilitar/deshabilitar se hace por ahora con `.disabled`; no hay toggle en
-  la UI. KindlePad 0.2 es un editor de texto plano tipo Notepad con abrir/guardar como y
-  confirmación de cambios; Archivos es de solo lectura. El runtime del SDK es táctil y de una
-  pantalla; no cubre powerd/reposo ni cruceta K4. Calendario, Ajustes y Acerca de Lino siguen
-  compilados dentro de `lino.c` y no se migran en esta ruta.
+  la UI. KindlePad 0.3 es un editor de texto plano paginado de hasta 2 MiB con confirmación
+  de cambios; Deshacer/Rehacer se limita a la página actual. Archivos es de solo lectura. El
+  runtime del SDK es táctil y de una pantalla; no cubre powerd/reposo ni cruceta K4.
+  Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c` y no se migran en
+  esta ruta. La salida a Amazon restaura la copia previa al pausado y espera al GC16; la
+  biblioteca vuelve limpia y responde.
 - **Notificaciones simples:** archivo TSV local, máximo tres visibles, sin listener del
   sistema ni historial.
 - **Sin animaciones:** las transiciones son refrescos completos para evitar fantasmas en tinta.

@@ -47,8 +47,8 @@ ajustes rápidos.
   `/mnt/us/lino/apps/<id>/`, genera iconos A8 y lanzadores; Lino las lista primero en el
   cajón y en **Ajustes → Aplicaciones**. Al tocar una, Lino sale con 42, el supervisor la
   ejecuta manteniendo Amazon en pausa y al salir reescanea y vuelve a Lino. En el PW3 están
-  instaladas **Archivos** (explorador de solo lectura), **Calculadora** y **KindlePad 0.2**
-  (editor de texto plano tipo Notepad: abre archivos de texto y guarda con extensión libre).
+  instaladas **Archivos** (explorador de solo lectura), **Calculadora** y **KindlePad 0.3**
+  (editor de texto plano tipo Notepad: archivos de hasta 2 MiB en páginas, con extensión libre).
 - **Gestos:** deslizar a izquierda/derecha cambia de página; deslizar hacia arriba desde la
   parte inferior abre el cajón de aplicaciones; tocar o deslizar hacia abajo desde la barra
   superior abre el panel de control.
@@ -300,6 +300,38 @@ Pruebas PW3 con archivos temporales en `/mnt/us/documents/0_kp_prueba` (luego bo
 Capturas `102`…`114` en `docs/capturas/`. Sin cambios en el binario de Lino ni en `lino.sh`;
 sí cambian las cabeceras/runtime del SDK que se enlazan en add-ons nuevos.
 
+**KindlePad 0.3.0 — archivos de hasta 2 MiB en páginas de 8 KiB, y arreglo de la salida de
+Lino (23 de diciembre de 2026):** KindlePad (commit `64fa533`; binario 852.752 bytes md5
+`67c2e590a6c805ca97eee29d872645ae`) sube el límite de 64 KiB a **2 MiB exactos** (2.097.152
+bytes) y rechaza los archivos o pulsaciones que lo superen, sin truncar. El texto se trocea
+al abrir en páginas de unos 8 KiB (≤400 páginas) y el editor añade barra `Página X de Y`,
+**Ir a**, **Anterior** y **Siguiente**. **Deshacer/Rehacer solo afectan a la página actual**:
+24 niveles y 4 MiB de presupuesto de instantáneas, pilas limpiadas al cambiar de página;
+los cambios de otras páginas se conservan y se concatenan al guardar. Las páginas de 64 KiB
+tardaban minutos en maquetarse en LVGL; con 8 KiB la apertura tarda unos segundos. **PW3:**
+`exacto_2m.txt` (2.097.152 B) → 259 páginas; `grande.txt` (2.000.000 B) → 247; intentar
+teclear en el archivo exacto se revierte con «Límite de 2 MiB alcanzado»; `exceso_2m.txt`
+(2.097.153 B) se rechaza con «El archivo supera el límite de 2 MiB»; en `grande.txt` se
+editó la página 1, se pasó a la 2 y Deshacer mostró «Nada que deshacer en esta página»;
+se volvió a la 1, se guardó y el archivo remoto quedó en 2.000.001 bytes con el md5 esperado;
+**Ir a** llevó a la página 247 de 247. Los archivos temporales se borraron después.
+
+**Salida de Lino a la biblioteca (corregida el 23 de diciembre de 2026):** tras *Ajustes →
+Salir a la biblioteca* la franja superior quedaba con restos de Lino (hora duplicada, trama
+de la cabecera) y la biblioteca no aceptaba toques. `kp_crear()` copiaba el framebuffer
+después de que `lino.sh` hubiera ocultado la barra de estado y pausado awesome; la copia
+estaba a medias. Ahora `lino.sh` guarda `/dev/fb0` en `/tmp/lino_fb_entrada.raw` **antes**
+de `pausar_interfaz` y exporta `LINO_FB_ENTRADA`; `kp_crear()` carga esa copia y `kp_cerrar()`
+espera al completo GC16 con `kp_esperar()` antes de reanudar la UI. Con el binario Lino de
+**1.011.296 bytes** (md5 `fe3e9f9f9865abf04bcc48c46d1a786d`) y `lino.sh` md5
+`582edb3f4a6c9f970d2d88f27fa144b7` la salida deja la biblioteca limpia (captura `116`) y
+el toque en su menú superior la abre (captura `117`); `awesome`, `JunoStatusBarDriver` y
+`cvm` quedan en estado S. El SDK añade además un vigilante de framebuffer (`kp_fb_ajeno` /
+`kp_fb_restaurar`) cada 700 ms en `lino_app_ejecutar()` para que cvm no deje un repintado
+encima de las apps. La prueba forzó un reinicio de diagnóstico del PW3; se recuperó con
+apagado/encendido manual y los archivos temporales se eliminaron. Capturas `115`…`125` en
+`docs/capturas/`.
+
 **Fases 1–2 de add-ons — verificadas el 22 de diciembre de 2026** (build de 1.011.088 bytes,
 md5 `6a74788295402cbe35710b2d39fabc79`; `lino.sh`
 `291281e18c772c17bfcfaf8d5716cfd2`; `lino_apps.py` `07ea2500fce148e612cbff6e18498c55`;
@@ -322,15 +354,15 @@ recomendada antes de dar la Fase 2 por cerrada al 100 %.
 Pendiente / mejoras abiertas:
 
 - **Mini-apps add-on:** fases 0–4 hechas y probadas (contrato, escáner/registro, lanzamiento y
-  vuelta, SDK gráfico, **Calculadora**, **Archivos** y **KindlePad 0.2** en repositorios
-  propios e instaladas en el PW3). Queda la Fase 5 (dock dinámico, acciones rápidas, widgets
+  vuelta, SDK gráfico, **Calculadora**, **Archivos** y **KindlePad 0.3** en repositorios
+  propios e instalados en el PW3). Queda la Fase 5 (dock dinámico, acciones rápidas, widgets
   de add-ons). Tampoco hay aún interruptor UI de habilitar/deshabilitar: se usa `.disabled`.
-  KindlePad 0.2 es un editor de texto plano con abrir/guardar como (ya no usa la lista de
-  notas de 0.1); guarda hasta 64 KiB de archivo de entrada y normaliza saltos de línea a
-  UTF-8. Archivos es deliberadamente de solo lectura y no abre contenidos. Las apps tienen su
-  propio código, repositorio y binario ARM; no se enlazan dentro de `lino.c`. El runtime
-  gráfico del SDK es táctil y de una pantalla; powerd/reposo y la cruceta de K4 quedan para
-  más adelante.
+  KindlePad 0.3 es un editor de texto plano paginado de hasta 2 MiB, con extensión libre;
+  Deshacer/Rehacer se limita a la página actual. Archivos es deliberadamente de solo lectura
+  y no abre contenidos. Las apps tienen su propio código, repositorio y binario ARM; no se
+  enlazan dentro de `lino.c`. El runtime gráfico del SDK es táctil y de una pantalla;
+  powerd/reposo y la cruceta de K4 quedan para más adelante. La salida de Lino a Amazon
+  restaura la copia previa al pausado y espera al GC16; la UI vuelve limpia y responde.
 - **App interna:** Calendario, Ajustes y Acerca de Lino siguen compilados dentro de `lino.c`;
   no es requisito para los add-ons y se decidirá más adelante si se migran.
 - Validar reposo/despertar, `Reposo`, Wi-Fi real y el comportamiento de brillo 0 y 24 en el

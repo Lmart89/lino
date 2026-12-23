@@ -39,6 +39,11 @@ pausar_interfaz() {
         fi
     fi
 }
+# Guarda la pantalla de serie ANTES de ocultar su barra de estado y parar awesome.
+# kp_crear() la usará como copia para devolverla al salir. Si se copia después de
+# pausar, la barra queda a medias y aparecen restos de Lino en la zona superior.
+cat /dev/fb0 > /tmp/lino_fb_entrada.raw 2>/dev/null
+export LINO_FB_ENTRADA=/tmp/lino_fb_entrada.raw
 pausar_interfaz
 usleep 400000 2>/dev/null || sleep 1
 

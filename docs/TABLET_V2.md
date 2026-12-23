@@ -715,3 +715,35 @@ Capturas: [`48_fase4_pw3_cajon_lanzadores.png`](capturas/48_fase4_pw3_cajon_lanz
 - Siguiente: Fase 5 (dock dinámico, acciones rápidas, widgets de add-ons), toggle UI de
   `.disabled`, y fuera de esta revisión: Buscar/Reemplazar, resaltado de sintaxis y encodings
   de guardado distintos de UTF-8.
+
+
+### Revisión 23 dic 2026 — KindlePad 0.3 (2 MiB paginado) y salida limpia de Lino
+
+- **KindlePad 0.3.0** (repo `C:\code projects\lino-apps\kindlepad`, commit `64fa533`,
+  binario 852.752 bytes md5 `67c2e590a6c805ca97eee29d872645ae`): límite duro de 2 MiB
+  (2.097.152 bytes). Los archivos mayores se rechazan y las ediciones que superen el límite
+  se revierten con aviso. El texto se trocea en páginas de ~8 KiB (≤400); barra
+  `Página X de Y` con **Ir a / Anterior / Siguiente**. **Deshacer/Rehacer es solo de la
+  página actual** (24 niveles, presupuesto 4 MiB, se limpia al cambiar de página); las demás
+  páginas conservan sus cambios y `Guardar` las concatena. *Editar → Borrar página* reemplaza
+  a «Borrar todo». `Ir a` abre un diálogo numérico con el teclado compartido. En PW3:
+  `exacto_2m.txt`=2.097.152 B → 259 páginas; `grande.txt`=2.000.000 B → 247; `exceso_2m.txt`
+  =2.097.153 B rechazado; límite al teclear verificado; edición de página 1 persistió tras
+  pasar a la 2 y volver, se guardó (2.000.001 B, md5 esperado); Ir a 247 funcionó.
+- **Salida a la biblioteca:** el framebuffer se copiaba después de que el supervisor ocultara
+  la barra de estado y parara awesome, por lo que la restauración dejaba la zona superior con
+  restos de Lino y la biblioteca no respondía. Ahora `lino.sh` guarda `/dev/fb0` en
+  `/tmp/lino_fb_entrada.raw` antes de pausar y exporta `LINO_FB_ENTRADA`; `kp_crear()` carga
+  esa copia y `kp_cerrar()` espera al GC16 con `kp_esperar()`. Lino 1.011.296 bytes md5
+  `fe3e9f9f9865abf04bcc48c46d1a786d`; `lino.sh` md5 `582edb3f4a6c9f970d2d88f27fa144b7`.
+  En el PW3 la salida dejó la biblioteca limpia y su menú superior respondió a un toque.
+  El SDK añade además el vigilante de framebuffer contra repintados de cvm en
+  `lino_app_ejecutar()`.
+- **Estado final del PW3:** biblioteca de stock visible y limpia, sin Lino ni KindlePad
+  corriendo; `awesome`, `JunoStatusBarDriver` y `cvm` en S; brillo 13, `PS=0`. Archivos
+  temporales de prueba borrados. Capturas `115`…`125`.
+- **Nota de diagnóstico:** un intento de reiniciar solo el framework provocó un diálogo de
+  core dump de KPPMainAppV2 (como ya avisaba `lvglprueba.sh`: no hay que parar lab126_gui).
+  Se recuperó con un apagado/encendido manual; no forma parte del arreglo.
+- Pendiente de fases posteriores: Fase 5 (dock/acciones/widgets), Buscar/Reemplazar y
+  resaltado de sintaxis, y encodings de guardado distintos de UTF-8.

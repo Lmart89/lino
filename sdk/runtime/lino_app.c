@@ -170,9 +170,21 @@ int lino_app_iniciar(const char *titulo) {
 int lino_app_ejecutar(void) {
     if (!activo) return 1;
     lv_refr_now(disp);
+    uint32_t fb_rev = 0;
     while (!terminar) {
         uint32_t espera = lv_timer_handler();
         if (espera > 120) espera = 120;
+        /* cvm (la biblioteca de Amazon) sigue vivo aunque awesome/Juno estén
+           pausados y puede repintar encima de la app, por ejemplo mientras
+           indexa archivos nuevos. Si el framebuffer ya no es el nuestro,
+           devolvemos el último cuadro de LVGL. */
+        if (lv_tick_elaps(fb_rev) >= 700) {
+            fb_rev = lv_tick_get();
+            if (kp_fb_ajeno()) {
+                fprintf(stderr, "fb: otro repintó (cvm); repinto la app\n");
+                kp_fb_restaurar();
+            }
+        }
         struct pollfd p = { .fd = fd_tactil, .events = POLLIN };
         int r = poll(&p, 1, (int)espera);
         if (r > 0 && (p.revents & POLLIN)) {

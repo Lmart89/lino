@@ -1,10 +1,11 @@
 # Mini-apps y add-ons de Lino — contrato v1
 
-Estado: **fases 0–4 implementadas** (22 dic 2026). Contrato congelado para `api = 1`,
+Estado: **fases 0–4 implementadas** (22–23 dic 2026). Contrato congelado para `api = 1`,
 SDK gráfico con pantalla/táctil/tema/teclado, validador, escáner/registro, lanzamiento con
 vuelta a Lino y tres apps reales en repositorios propios: **Archivos**, **Calculadora** y
-**KindlePad**. Queda pendiente la fase 5 (dock dinámico, acciones y widgets de add-ons).
-Este documento es la referencia para no acoplar las apps a `lino.c`.
+**KindlePad** (0.3, hasta 2 MiB en páginas de 8 KiB). Queda pendiente la fase 5 (dock
+dinámico, acciones y widgets de add-ons). Este documento es la referencia para no acoplar
+las apps a `lino.c`.
 
 ## 1. Dos vías de extensión
 
@@ -327,3 +328,52 @@ dinámico y los widgets de add-ons. KindlePad y Archivos se añadieron en la fas
   sesiones; no hay Buscar/Reemplazar ni resaltado de sintaxis; los archivos se guardan siempre
   como UTF-8 con saltos LF; los archivos de entrada mayores de 64 KiB se truncan. No se tocó
   Archivos ni Calculadora.
+
+
+## 12. KindlePad 0.3 — archivos de hasta 2 MiB en páginas (23 dic 2026)
+
+- **Versión:** repo `C:\code projects\lino-apps\kindlepad`, commit `64fa533`; binario ARM
+  estático **852.752 bytes**, md5 `67c2e590a6c805ca97eee29d872645ae`; manifiesto `0.3.0`.
+  Sustituye el límite de 64 KiB de 0.2 por un máximo duro de **2 MiB = 2.097.152 bytes**.
+- **Límite:** si el archivo supera 2 MiB se rechaza al abrir con «El archivo supera el límite
+  de 2 MiB»; no se trunca. Al teclear, una edición que haga que el documento supere 2 MiB se
+  revierte y muestra «Límite de 2 MiB alcanzado». La comprobación es en bytes UTF-8: no bastaba
+  `lv_textarea_set_max_length()` porque LVGL cuenta caracteres (un acento ocupa 2 bytes).
+- **Paginación:** el texto se trocea al abrir en páginas de unos **8 KiB**, buscando el último
+  salto de línea en los 512 bytes anteriores al corte y si no hay salto, retrocediendo hasta
+  un límite de carácter UTF-8. Hasta **400 páginas**. Las páginas iniciales pueden crecer al
+  editar (el límite es el documento completo). Se probó antes con páginas de 64 KiB: LVGL
+  tardaba minutos en maquetar la primera; 8 KiB tarda unos segundos para un archivo de 2 MiB.
+- **Barra de página:** `Página X de Y`, botones **Ir a** (diálogo con campo numérico y el
+  teclado compartido), **Anterior** y **Siguiente**. Solo se carga en `lv_textarea` la página
+  visible. Al abrir, el cursor queda al final de la primera página; al cambiar de página,
+  al inicio.
+- **Deshacer/Rehacer por página:** pilas de 24 niveles con presupuesto de 4 MiB de
+  instantáneas de la página actual. Al cambiar de página se limpian las pilas; no se puede
+  deshacer una edición de otra página. Los cambios hechos en páginas ya visitadas permanecen
+  en `paginas[]` y se incluyen al guardar. `Editar → Borrar página` y selección/cortar/copiar/
+  pegar trabajan solo sobre la página visible. `Guardar` escribe todas las páginas en orden.
+  La referencia de cambios es el documento completo concatenado; tras deshacer se compara
+  para volver a «Sin cambios» cuando corresponde.
+- **SDK:** `lino_app_ejecutar()` añade un vigilante cada 700 ms (`kp_fb_ajeno()` /
+  `kp_fb_restaurar()`); `cvm` sigue vivo con los add-ons y durante la prueba de archivos
+  grandes repintó portadas encima de la lista del selector de KindlePad.
+- **Verificado en PW3 (23 dic):** `exacto_2m.txt` (2.097.152 B) abrió en **259 páginas**;
+  `grande.txt` (2.000.000 B) abrió en **247**; `exceso_2m.txt` (2.097.153 B) fue rechazado con
+  el aviso; en el archivo exacto, intentar teclear una letra la revirtió y mostró «Límite de
+  2 MiB alcanzado»; tras editar con `A` la página 1 de `grande.txt`, Deshacer devolvió a
+  «Sin cambios»; se volvió a editar y se pasó a la página 2: Deshacer mostró «Nada que
+  deshacer en esta página», y al volver a la página 1 la edición seguía; Guardar produjo un
+  archivo de 2.000.001 bytes con md5 `30bd9e3bb8b10000c4682f5f0ede85c1` (el esperado);
+  **Ir a 247** llevó a «Página 247 de 247» con la última línea `fina`. El archivo de prueba y
+  su carpeta `0_kp_grande` se borraron al terminar.
+- **Salida de Lino:** `lino.sh` guarda `/dev/fb0` en `/tmp/lino_fb_entrada.raw` antes de
+  `pausar_interfaz` y exporta `LINO_FB_ENTRADA`; `kindle_pantalla.c` usa esa copia en
+  `kp_crear()` y `kp_cerrar()` espera al GC16 con `kp_esperar()`. Binario Lino 1.011.296 bytes
+  md5 `fe3e9f9f9865abf04bcc48c46d1a786d`; `lino.sh` md5 `582edb3f4a6c9f970d2d88f27fa144b7`.
+  PW3: tras Salir a la biblioteca, la pantalla restaurada quedó limpia y su menú superior
+  respondió a un toque; awesome/Juno/cvm en S. Capturas `115`…`125`.
+- **Limitaciones actuales:** la selección es por arrastre y el portapapeles es de sesión; no
+  hay Buscar/Reemplazar ni resaltado; siempre se guarda UTF-8 con LF. La página puede crecer
+  hasta el total de 2 MiB; no hay repartición automática de una página que crezca mucho (el
+  Deshacer está acotado por presupuesto). Archivos sigue siendo de solo lectura.

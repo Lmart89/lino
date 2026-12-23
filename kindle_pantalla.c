@@ -331,7 +331,21 @@ lv_display_t *kp_crear(void) {
 
     /* guardar lo que se ve para devolverlo al salir */
     copia = malloc((size_t)PASO * AL);
-    if (copia) memcpy(copia, fb, (size_t)PASO * AL);
+    if (copia) {
+        /* lino.sh guarda el fotograma ANTES de ocultar pillow/parar awesome.
+           Si se copiase aquí, después de pausar, la barra superior quedaría a
+           medias y al volver se verían restos de Lino. */
+        const char *pre = getenv("LINO_FB_ENTRADA");
+        size_t leidos = 0;
+        if (pre && *pre && !v.yoffset && !v.xoffset) {
+            FILE *fi = fopen(pre, "rb");
+            if (fi) {
+                leidos = fread(copia, 1, (size_t)PASO * AL, fi);
+                fclose(fi);
+            }
+        }
+        if (leidos != (size_t)PASO * AL) memcpy(copia, fb, (size_t)PASO * AL);
+    }
 
     lv_tick_set_cb(reloj_ms);
     lv_display_t *disp = lv_display_create(AN, AL);
@@ -352,6 +366,9 @@ void kp_cerrar(void) {
     if (fb && copia) {
         memcpy(fb, copia, (size_t)PASO * AL);
         refrescar(0, 0, AN, AL, 1);
+        /* Que el GC16 termine antes de reanudar la UI de Amazon: si no, sus
+           repintados parciales pueden competir con la restauración. */
+        kp_esperar();
     }
     free(copia); copia = NULL;
     free(bufer_mem); bufer_mem = NULL; buf_lv = NULL;
