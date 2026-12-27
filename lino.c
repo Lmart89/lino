@@ -343,6 +343,17 @@ static lv_obj_t *aj_wifi_val, *aj_brillo_val;
 static lv_obj_t *pagina;
 static int pagina_tipo;
 
+/* Actualizar Lino desde GitHub (página y estado de la descarga) */
+static lv_obj_t *act_msg, *act_btn, *act_btn_lbl, *act_btn2, *act_btn2_lbl;
+static lv_timer_t *act_timer;
+static int act_estado;
+static char act_remota[32], act_texto[240];
+
+static void act_olvidar(void) {
+    if (act_timer) { lv_timer_delete(act_timer); act_timer = NULL; }
+    act_msg = act_btn = act_btn_lbl = act_btn2 = act_btn2_lbl = NULL;
+}
+
 static int bsh_instalado(void) {
     if (es_demo) return 1;
     struct stat st;
@@ -731,7 +742,8 @@ static void lino_abrir_panel_interno(void) {
 
 static void pagina_cerrar_cb(lv_event_t *e) {
     (void)e;
-    if (pagina_tipo == 3 || pagina_tipo == 4) { lino_abrir_ajustes(); return; }
+    if (pagina_tipo == 3 || pagina_tipo == 4 || pagina_tipo == 5) { lino_abrir_ajustes(); return; }
+    act_olvidar();
     if (pagina) { lv_obj_delete(pagina); pagina = NULL; }
     pagina_tipo = 0;
     aj_wifi_val = aj_brillo_val = NULL;
@@ -739,6 +751,7 @@ static void pagina_cerrar_cb(lv_event_t *e) {
 }
 
 static lv_obj_t *pagina_crear(const char *titulo, int tipo) {
+    act_olvidar();
     if (pagina) { lv_obj_delete(pagina); pagina = NULL; }
     /* Las etiquetas de estado de Ajustes dejan de existir con su página. Si no
        se limpian, el temporizador de 20 s intenta actualizarlas ya liberadas. */
@@ -765,6 +778,7 @@ static lv_obj_t *pagina_crear(const char *titulo, int tipo) {
 static void al_ajuste_wifi(lv_event_t *e) { (void)e; al_wifi(NULL); if (pagina_tipo == 1) lino_abrir_ajustes(); }
 static void al_ajuste_brillo(lv_event_t *e) { (void)e; aplicar_brillo((est_brillo + 1) % 25); if (pagina_tipo == 1) lino_abrir_ajustes(); }
 static void al_ajuste_acerca(lv_event_t *e) { (void)e; lino_abrir_acerca(); }
+static void al_ajuste_actualizar(lv_event_t *e) { (void)e; lino_abrir_actualizar(); }
 static void al_ajuste_refrescar(lv_event_t *e) { al_refrescar(e); if (pagina_tipo == 1) lino_abrir_ajustes(); }
 static void al_ajuste_salir(lv_event_t *e) { (void)e; codigo_salida = 0; cb_salir(NULL); }
 
@@ -943,6 +957,8 @@ void lino_abrir_ajustes(void) {
     y += U(128);
     pagina_fila(pagina, y, &li_info, "Acerca de Lino", "Lino " LINO_VERSION, al_ajuste_acerca);
     y += U(128);
+    pagina_fila(pagina, y, &li_refresh, "Actualizar Lino", "Buscar", al_ajuste_actualizar);
+    y += U(128);
     pagina_fila(pagina, y, &li_refresh, "Actualizar pantalla", NULL, al_ajuste_refrescar);
     y += U(128);
     pagina_fila(pagina, y, &li_home, "Salir a la biblioteca", NULL, al_ajuste_salir);
@@ -1050,6 +1066,162 @@ void lino_abrir_acerca(void) {
     lv_obj_t *vl = texto(vol, f_app, "Volver a Ajustes");
     lv_obj_set_style_text_color(vl, BLANCO, 0);
     lv_obj_center(vl);
+    kp_limpiar();
+}
+
+/* ------------------------------------------------------------------ */
+/* Actualizar Lino desde GitHub                                        */
+/* ------------------------------------------------------------------ */
+/* La interfaz solo lanza lino_actualizar.py y lee data/actualizar/estado.tsv
+   cada 350 ms. El script consulta GitHub, descarga y reemplaza los archivos;
+   la interfaz nunca toca la red. */
+
+#define RUTA_ACT_ESTADO "/mnt/us/lino/data/actualizar/estado.tsv"
+#define RUTA_ACT_SCRIPT "/mnt/us/lino/lino_actualizar.py"
+
+enum { ACT_NADA, ACT_BUSCANDO, ACT_AL_DIA, ACT_DISPONIBLE, ACT_ERROR, ACT_TRABAJO, ACT_INSTALADO };
+
+static const char *act_ruta_estado(void) {
+    const char *e = getenv("LINO_ACTUALIZAR_ESTADO");
+    return e ? e : RUTA_ACT_ESTADO;
+}
+
+static void act_pintar(void) {
+    if (!act_msg) return;
+    lv_label_set_text(act_msg, act_texto);
+    int principal = 0, segundo = 0;
+    switch (act_estado) {
+    case ACT_BUSCANDO: case ACT_TRABAJO: break;   /* sin botones mientras trabaja */
+    case ACT_DISPONIBLE: principal = 1; segundo = 1; break;
+    case ACT_INSTALADO: principal = 2; break;
+    default: principal = 0; break;
+    }
+    if (!principal) {
+        lv_obj_add_flag(act_btn, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_remove_flag(act_btn, LV_OBJ_FLAG_HIDDEN);
+        const char *etq = principal == 2 ? "Reiniciar Lino" :
+                          principal == 1 ? "Instalar Lino" : "Buscar actualización";
+        char b[80];
+        if (principal == 1 && act_remota[0]) {
+            snprintf(b, sizeof b, "Instalar Lino %s", act_remota);
+            etq = b;
+        }
+        lv_label_set_text(act_btn_lbl, etq);
+        lv_obj_center(act_btn_lbl);
+    }
+    if (segundo) lv_obj_remove_flag(act_btn2, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(act_btn2, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void act_leer(void) {
+    FILE *f = fopen(act_ruta_estado(), "r");
+    if (!f) return;
+    char linea[320], est[24] = "", ver[32] = "", txt[240] = "";
+    while (fgets(linea, sizeof linea, f)) {
+        linea[strcspn(linea, "\r\n")] = 0;
+        char *tab = strchr(linea, '\t');
+        if (!tab) continue;
+        *tab++ = 0;
+        if (!strcmp(linea, "estado")) snprintf(est, sizeof est, "%s", tab);
+        else if (!strcmp(linea, "version")) snprintf(ver, sizeof ver, "%s", tab);
+        else if (!strcmp(linea, "texto")) snprintf(txt, sizeof txt, "%s", tab);
+    }
+    fclose(f);
+    if (!est[0] || !txt[0]) return;
+    int n = ACT_TRABAJO;
+    if (!strcmp(est, "buscando")) n = ACT_BUSCANDO;
+    else if (!strcmp(est, "al_dia")) n = ACT_AL_DIA;
+    else if (!strcmp(est, "disponible")) n = ACT_DISPONIBLE;
+    else if (!strcmp(est, "error")) n = ACT_ERROR;
+    else if (!strcmp(est, "instalado")) n = ACT_INSTALADO;
+    if (n != act_estado || strcmp(txt, act_texto) != 0 || strcmp(ver, act_remota) != 0) {
+        act_estado = n;
+        snprintf(act_texto, sizeof act_texto, "%s", txt);
+        snprintf(act_remota, sizeof act_remota, "%s", ver);
+        act_pintar();
+    }
+}
+
+static void act_tick(lv_timer_t *t) {
+    (void)t;
+    if (act_msg) act_leer();
+}
+
+static void act_lanzar(const char *accion) {
+    if (es_demo) return;
+    unlink(act_ruta_estado());
+    act_estado = ACT_BUSCANDO;
+    snprintf(act_texto, sizeof act_texto, "%s", strcmp(accion, "instalar") == 0 ?
+             "Descargando e instalando la versión nueva…" : "Buscando en GitHub…");
+    act_pintar();
+    char cmd[512];
+    snprintf(cmd, sizeof cmd, "/usr/bin/python3 '%s' %s '%s' >/dev/null 2>&1 &",
+             RUTA_ACT_SCRIPT, accion, LINO_VERSION);
+    system(cmd);
+}
+
+static void act_btn_cb(lv_event_t *e) {
+    (void)e;
+    if (act_estado == ACT_DISPONIBLE) act_lanzar("instalar");
+    else if (act_estado == ACT_INSTALADO) { codigo_salida = 43; cb_salir(NULL); }
+    else if (act_estado == ACT_NADA || act_estado == ACT_AL_DIA || act_estado == ACT_ERROR) act_lanzar("buscar");
+}
+static void act_btn2_cb(lv_event_t *e) { (void)e; act_lanzar("buscar"); }
+
+void lino_abrir_actualizar(void) {
+    lino_cerrar_cajon();
+    pagina_crear("Actualizar Lino", 5);
+    lv_obj_t *ver = texto_en(pagina, f_pag_tit, "Lino " LINO_VERSION, 0, 0, TINTA);
+    lv_obj_align(ver, LV_ALIGN_TOP_MID, 0, U(150));
+    lv_obj_t *sub = texto_en(pagina, f_cuerpo, "Busca versiones nuevas en github.com/Lmart89/lino",
+                             0, 0, GRIS);
+    lv_obj_set_width(sub, U(900));
+    lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, U(250));
+    lv_obj_t *card = caja(pagina);
+    lv_obj_set_size(card, U(976), U(300));
+    lv_obj_align(card, LV_ALIGN_TOP_MID, 0, U(350));
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(card, NUBE, 0);
+    lv_obj_set_style_radius(card, U(32), 0);
+    act_msg = texto_en(card, f_cuerpo, "", U(44), U(44), TINTA);
+    lv_obj_set_width(act_msg, U(888));
+    lv_label_set_long_mode(act_msg, LV_LABEL_LONG_MODE_WRAP);
+
+    act_btn = caja_clic(pagina);
+    lv_obj_set_size(act_btn, U(440), U(76));
+    lv_obj_align(act_btn, LV_ALIGN_BOTTOM_MID, 0, -U(54));
+    lv_obj_set_style_bg_opa(act_btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(act_btn, TINTA, 0);
+    lv_obj_set_style_radius(act_btn, LV_RADIUS_CIRCLE, 0);
+    pulsable(act_btn, act_btn_cb, NULL);
+    act_btn_lbl = texto(act_btn, f_app, "Buscar actualización");
+    lv_obj_set_style_text_color(act_btn_lbl, BLANCO, 0);
+    lv_obj_center(act_btn_lbl);
+
+    act_btn2 = caja_clic(pagina);
+    lv_obj_set_size(act_btn2, U(440), U(72));
+    lv_obj_align(act_btn2, LV_ALIGN_BOTTOM_MID, 0, -U(152));
+    lv_obj_set_style_bg_opa(act_btn2, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(act_btn2, NUBE, 0);
+    lv_obj_set_style_radius(act_btn2, LV_RADIUS_CIRCLE, 0);
+    pulsable(act_btn2, act_btn2_cb, NULL);
+    act_btn2_lbl = texto(act_btn2, f_app, "Buscar de nuevo");
+    lv_obj_center(act_btn2_lbl);
+
+    act_estado = ACT_NADA;
+    snprintf(act_texto, sizeof act_texto, "Toca «Buscar actualización» para revisar GitHub.");
+    act_remota[0] = 0;
+    act_leer();
+    /* Un «instalado» de la versión que ya está en marcha es del arranque anterior. */
+    if (act_estado == ACT_INSTALADO && strcmp(act_remota, LINO_VERSION) == 0) {
+        unlink(act_ruta_estado());
+        act_estado = ACT_NADA;
+        snprintf(act_texto, sizeof act_texto, "Toca «Buscar actualización» para revisar GitHub.");
+    }
+    act_pintar();
+    act_timer = lv_timer_create(act_tick, 350, NULL);
     kp_limpiar();
 }
 

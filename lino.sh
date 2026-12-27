@@ -218,7 +218,14 @@ while :; do
     "${DIR}/lino" >>"${LOG}" 2>&1
     rc=$?
     echo "lino salida: ${rc}" >>"${LOG}"
-    [ "${rc}" -eq 42 ] || break
+    [ "${rc}" -eq 42 ] || [ "${rc}" -eq 43 ] || break
+    # 43: Lino se reinicia tras instalarse una actualización; la pantalla sigue
+    # siendo de Lino (no se devuelve a Amazon).
+    if [ "${rc}" -eq 43 ]; then
+        echo "reinicio pedido (actualizacion)" >>"${LOG}"
+        usleep 200000 2>/dev/null || sleep 1
+        continue
+    fi
     app=""
     accion=""
     { IFS= read -r app; IFS= read -r accion; } </tmp/lino_lanzar 2>/dev/null || true

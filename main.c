@@ -480,14 +480,16 @@ int main(void) {
     dejar_powerd();
     soltar_botones();
 
-    if (lino_codigo_salida() == 42) {
-        /* Lino pide abrir otra app de LVGL (p. ej. BSH-LVGL): el supervisor
-           conserva la pantalla y la entrada, así que aquí no se restaura la
-           copia de la interfaz de Amazon. */
+    if (lino_codigo_salida() == 42 || lino_codigo_salida() == 43) {
+        /* 42: Lino pide abrir otra app de LVGL (p. ej. BSH-LVGL). 43: Lino
+           pide reiniciarse tras una actualización. En ambos casos el
+           supervisor conserva la pantalla y la entrada, así que aquí no se
+           restaura la copia de la interfaz de Amazon. */
+        int codigo = lino_codigo_salida();
         for (int i = 0; i < n_ent; i++) close(ent[i].fd);
         n_ent = 0;
         kp_cerrar_sin_restaurar();
-        return 42;
+        return codigo;
     }
     kp_cerrar();
     /* Red de seguridad si el lanzador ya no está: la interfaz de Amazon no

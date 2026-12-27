@@ -203,8 +203,18 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 
 ### Ajustes, Acerca de y reposo
 
-- Ajustes: Wi-Fi (conmutador), Brillo (avanza de uno en uno entre 0 y 24), Acerca de Lino,
-  Actualizar pantalla y Salir a la biblioteca.
+- Ajustes: Wi-Fi (conmutador), Brillo (avanza de uno en uno entre 0 y 24), Fondo de pantalla,
+  Imagen de reposo, Aplicaciones, Acerca de Lino, Actualizar Lino, Actualizar pantalla y Salir
+  a la biblioteca.
+- **Actualizar Lino:** abre la página «Actualizar Lino», que lanza
+  `/usr/bin/python3 /mnt/us/lino/lino_actualizar.py buscar|instalar <LINO_VERSION>` y lee
+  `data/actualizar/estado.tsv` cada 350 ms. Si hay versión nueva muestra **Instalar Lino X**;
+  al terminar, **Reiniciar Lino** sale con código 43 y el supervisor relanza Lino sin devolver
+  la pantalla a Amazon. El script consulta `releases/latest` del repositorio
+  `Lmart89/lino`, descarga `lino.tar.gz`, acepta solo archivos del runtime en plano, comprueba
+  que `lino` sea un ELF y reemplaza los archivos (con copia previa en `data/actualizar/copia`
+  y vuelta atrás si falla). Si el Kindle no tiene certificados raíz, reintenta la conexión
+  sin verificar el certificado. Publicar una versión: `python publicar.py` en el PC.
 - Acerca de: logotipo verbal, descripción breve, versión y tres características.
 - `lino_dormir(1)` crea una capa blanca sobre `lv_layer_sys()` con reloj, fecha y la indicación
   de pulsar el botón de encendido. `lino_dormir(0)` la elimina. Se invoca desde
@@ -213,6 +223,8 @@ integra de forma parecida desde su propia ruta `/mnt/us/folio-text-editor/`.
 
 ## Fuentes de datos
 
+- **Actualización:** `data/actualizar/estado.tsv` (`estado<TAB>`, `version`, `texto`) y
+  `data/actualizar/actualizar.log`.
 - **Notificaciones:** `/mnt/us/lino/data/notificaciones.tsv`. Una notificación por línea:
   `hora<TAB>título<TAB>texto`. Se leen hasta 12 y se muestran las 3 primeras. Borrar una o
   todo reescribe el archivo. Si no existe, Lino muestra una notificación de bienvenida en

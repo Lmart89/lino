@@ -2,7 +2,7 @@
 #pragma once
 #include "lvgl.h"
 
-#define LINO_VERSION "0.3"
+#define LINO_VERSION "0.4"
 
 void lino_crear(void (*al_salir)(lv_event_t *));
 void lino_salir(void);
@@ -15,6 +15,7 @@ void lino_cerrar_panel(void);
 int lino_panel_abierto(void);
 void lino_abrir_ajustes(void);
 void lino_abrir_acerca(void);
+void lino_abrir_actualizar(void);
 void lino_abrir_fondos(const char *tipo);
 /* Lista de add-ons detectados en /mnt/us/lino/apps (Ajustes → Aplicaciones). */
 void lino_abrir_apps(void);

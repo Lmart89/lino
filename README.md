@@ -6,7 +6,7 @@ experiencia de tableta, con reloj, accesos directos, panel deslizable de notific
 ajustes rápidos.
 
 > **Nombre inicial:** Lino es el nombre provisional del proyecto hasta que se decida uno
-> definitivo. Estado actual: **prototipo 0.3 (Fase 2)**, funcionando en un Kindle PW3.
+> definitivo. Estado actual: **prototipo 0.4**, funcionando en un Kindle PW3.
 
 ![Inicio de Lino en un Kindle PW3](docs/capturas/01_inicio.png)
 
@@ -89,6 +89,11 @@ ajustes rápidos.
 - **Notificaciones locales:** se leen de `/mnt/us/lino/data/notificaciones.tsv`
   (`hora<TAB>título<TAB>texto`, una por línea). Si no existe, Lino muestra una bienvenida.
 - **Ajustes y Acerca de Lino.**
+- **Actualizar Lino desde GitHub:** en **Ajustes → Actualizar Lino** se busca la última versión
+  publicada en `github.com/Lmart89/lino`, se descarga `lino.tar.gz` y se instalan el binario,
+  `lino.sh`, los escáneres y las fuentes. Luego se reinicia Lino sin devolver la pantalla a
+  Amazon (código de salida 43). El script `lino_actualizar.py` hace la descarga y escribe el
+  estado en `/mnt/us/lino/data/actualizar/estado.tsv`; la interfaz solo lo lee.
 - **Pantalla de reposo** propia (ya conectada a `powerd`, pendiente de validar en el PW3).
 - **Lanzamiento y vuelta a Lino:** al tocar una app del cajón, Lino pide
   `launcher:/mnt/us/lino/cache/lanzadores/lanzar_XX.sh` y sale con código 42. `lino.sh` valida
@@ -132,11 +137,22 @@ El resultado queda en `salida/`. El runtime completo se instala en su propia car
 | `salida/lino/lino.sh` | Supervisor de sesión: pausa Amazon, lanza Lino, ejecuta y vigila los launchers de Documentos y restaura al salir |
 | `salida/lino/lino_lanzadores.py` | Escáner Python/Pillow de lanzadores e iconos → `cache/lanzadores/manifest.tsv` |
 | `salida/lino/lino_fondos.py` | Escáner de fondos y screensaver del usuario → `cache/fondos/manifest.tsv` |
+| `salida/lino/lino_actualizar.py` | Busca, descarga e instala versiones nuevas desde GitHub |
 | `salida/lino/Inter-*.ttf` | Fuentes Inter que Lino carga al arrancar |
 | `salida/documents/Lino.sh` | Lanzador de biblioteca **Lino Inicio** con el icono de Lino incrustado |
 
 `armar.py` genera `lv_conf.h` y compila LVGL solo la primera vez; después reutiliza `obj/` y
 solo recompila lo que haya cambiado. No usa SQLite ni KOReader.
+
+Para publicar una versión y que el botón **Actualizar Lino** la encuentre:
+
+```sh
+python publicar.py
+```
+
+Compila Lino, empaqueta el runtime en `salida/lino.tar.gz` y crea la versión `v<LINO_VERSION>`
+en GitHub con `gh` (requiere GitHub CLI con sesión iniciada). Sube el paquete aunque el
+trabajo local no esté confirmado en git; conviene confirmarlo y subirlo antes.
 
 ## Instalación en un Kindle con acceso a shell
 
@@ -202,13 +218,16 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.3**: 1.011.088 bytes, md5 `6a74788295402cbe35710b2d39fabc79`.
-Supervisor `lino.sh`: md5 `5a89530de5209052d8fa139a7fc0e018`; escáner de fondos
-`lino_fondos.py`: md5 `75364ba352715e2b3392e655e449d267`; escáner de lanzadores
-`lino_lanzadores.py`: md5 `a3974aa1e2d2992d7f5fd92646253bda`; add-ons
-`lino_apps.py`: md5 `07ea2500fce148e612cbff6e18498c55`.
+Build actual **Lino 0.4**: 1.021.264 bytes, md5 `26fec0547acbc0fa302edf32c67c1c42`.
 
-**Verificado en el arnés de escritorio** el 22 de diciembre de 2026 con este build:
+**Probado en el PC el 27 de diciembre de 2026 (sin PW3):** `lino_actualizar.py buscar`
+contra GitHub real responde «Todavía no hay versiones publicadas en GitHub» (el repositorio aún
+no tiene versiones). Con un servidor local que imita a GitHub se probaron: versión nueva
+disponible, ya al día, error 404, descarga, validación del paquete (ignora rutas ajenas) e
+instalación con permisos correctos. La página **Ajustes → Actualizar Lino** y el reinicio con
+código de salida 43 compilan, pero no se han visto en el PW3.
+
+**Verificado en el arnés de escritorio** el 22 de diciembre de 2026 (build 0.3):
 
 - Inicio limpio: sin «Organizar», versión ni ayuda al pie; dock de iconos 124 px (glifo al
   120 %) repartido a lo ancho y los dos puntos encima. Agenda conserva su pie.
