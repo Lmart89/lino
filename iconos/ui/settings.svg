@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <circle cx="32" cy="32" r="13" fill="none" stroke="#000" stroke-width="4"/>
-  <path d="M32 6 V14 M32 50 V58 M6 32 H14 M50 32 H58 M13.6 13.6 L19.3 19.3 M44.7 44.7 L50.4 50.4 M50.4 13.6 L44.7 19.3 M19.3 44.7 L13.6 50.4" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>
+  <!-- Gear teeth -->
+  <path d="M26 4 L38 4 L39 12.5 Q43 14 46.5 16.5 L54 13 L60 23.4 L53.5 28 Q54.5 32 53.5 36 L60 40.6 L54 51 L46.5 47.5 Q43 50 39 51.5 L38 60 L26 60 L25 51.5 Q21 50 17.5 47.5 L10 51 L4 40.6 L10.5 36 Q9.5 32 10.5 28 L4 23.4 L10 13 L17.5 16.5 Q21 14 25 12.5 Z" fill="none" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Center hole -->
+  <circle cx="32" cy="32" r="9" fill="#fff" stroke="#000" stroke-width="5"/>
 </svg>

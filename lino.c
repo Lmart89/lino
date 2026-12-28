@@ -636,7 +636,7 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_align(cu, LV_ALIGN_LEFT_MID, U(22), 0);
     texto_en(cer, f_app, "Cerrar", U(68), U(16), TINTA);
     lv_obj_t *cfg = caja_clic(cab);
-    lv_obj_set_size(cfg, U(68), U(68));
+    lv_obj_set_size(cfg, U(96), U(96));
     lv_obj_align(cfg, LV_ALIGN_RIGHT_MID, -(U(44) + U(166) + U(14)), 0);
     lv_obj_set_style_bg_opa(cfg, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(cfg, NUBE, 0);
@@ -644,7 +644,7 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_set_style_radius(cfg, LV_RADIUS_CIRCLE, 0);
     pulsable(cfg, al_abrir_ajustes_panel, NULL);
     lv_obj_t *gi = imagen(cfg, &li_settings, TINTA);
-    lv_image_set_scale(gi, 130);
+    lv_image_set_scale(gi, 180);
     lv_obj_center(gi);
 
     /* Gestión rápida: cuatro azulejos */
