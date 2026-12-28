@@ -1094,7 +1094,7 @@ static void act_pintar(void) {
     case ACT_BUSCANDO: case ACT_TRABAJO: break;   /* sin botones mientras trabaja */
     case ACT_DISPONIBLE: principal = 1; segundo = 1; break;
     case ACT_INSTALADO: principal = 2; break;
-    default: principal = 0; break;
+    default: principal = 3; break;
     }
     if (!principal) {
         lv_obj_add_flag(act_btn, LV_OBJ_FLAG_HIDDEN);

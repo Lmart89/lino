@@ -2,7 +2,7 @@
 #pragma once
 #include "lvgl.h"
 
-#define LINO_VERSION "0.4"
+#define LINO_VERSION "0.5"
 
 void lino_crear(void (*al_salir)(lv_event_t *));
 void lino_salir(void);
