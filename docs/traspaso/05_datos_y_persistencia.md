@@ -11,7 +11,7 @@ modifican desde la interfaz o los escáneres. No hay base de datos ni JSON en el
 /mnt/us/lino/
 ├─ lino, lino.sh, lino_*.py, Inter-*.ttf      runtime instalado
 ├─ config/
-│  ├─ inicio.tsv          variante del widget de Calendario
+│  ├─ inicio.tsv          widgets de Inicio y Agenda (tamaño, posición y visibilidad)
 │  ├─ accesos.tsv         ids del dock (máx. 5)
 │  ├─ fondos.tsv          imagen elegida de inicio y reposo
 │  ├─ apps/<id>/          configuración privada de cada add-on (LINO_APP_CONFIG)
@@ -69,11 +69,37 @@ calendario
 
 ### `config/inicio.tsv`
 ```text
-# Lino inicio - version 1
-# pagina	widget	variante
-1	calendario	grande
+# Lino inicio - version 2
+# pagina	widget	variante	x	y	visible
+0	biblia	grande	52	344	1
+0	notas	mediano	52	526	1
+1	calendario	grande	48	186	1
 ```
-Valores admitidos: `pequeno` (2×2), `mediano` (4×2), `grande` (4×4, por defecto).
+- `pagina`: 0 = Inicio, 1 = Agenda (cada widget pertenece a su página; se guarda tal cual).
+- `widget`: `biblia` (Bible Study Hub), `notas` (solo si hay un add-on con `widget=notas`) o
+  `calendario`.
+- `variante`: `pequeno` (0), `mediano` (1) o `grande` (2).
+- `x`, `y`: esquina superior izquierda en unidades de diseño (pantalla 1072×1448); se limita a
+  `0 ≤ x ≤ 1072 − ancho` y `0 ≤ y ≤ 1448 − alto` con el tamaño de la variante.
+- `visible`: `1` en el fondo, `0` quitado del fondo (se conserva variante y posición para
+  restaurarlo desde Organizar).
+- Lectura tolerante: acepta también el formato v1 de 3 columnas (`1\tcalendario\tmediano`),
+  interpretado como posición por defecto y `visible=1`; valores desconocidos se ignoran, los
+  campos que faltan usan el valor por defecto y un id duplicado se reemplaza por el último.
+- Escritura atómica (`inicio.tsv.tmp` + `rename`) de todas las entradas conocidas en cada
+  cambio (menú de toque largo, Organizar o tamaño del calendario). Si no existe el archivo se
+  usan los valores por defecto.
+
+Tamaños y valores por defecto (`WIDGETS[]` en `lino.c`):
+
+| widget | página | pequeño / mediano / grande | por defecto |
+| --- | --- | --- | --- |
+| `biblia` | Inicio | 968×146 / 968×224 / 968×300 | pequeña, (52, 344) |
+| `notas` | Inicio | 480×300 / 976×300 / 976×480 | mediana, (52, 526) |
+| `calendario` | Agenda | 480×480 / 976×480 / 976×976 (2×2 / 4×2 / 4×4) | grande, (48, 186) |
+
+`lino_calendario_variante()` / `lino_calendario_fijar_variante()` leen y escriben la entrada
+`calendario` de este archivo (variante por defecto 2, grande).
 
 ### `config/fondos.tsv`
 ```text
@@ -175,8 +201,10 @@ void lino_evento_borrar(int i);
 void lino_eventos_leer(void);
 const char *lino_calendario_ruta(void);
 
+int  lino_widget_conf_cargar(const char *id, LinoWidgetConf *salida);  /* 1 si existe */
+void lino_widget_conf_guardar(const char *id, int pagina, int variante, int x, int y, int visible);
 int  lino_calendario_variante(void);           /* 0 pequeño, 1 mediano, 2 grande */
-void lino_calendario_fijar_variante(int v);
+void lino_calendario_fijar_variante(int v);    /* atajo de widget_conf_guardar("calendario", ...) */
 
 int  lino_accesos_total(void);
 const char *lino_acceso_id(int i);
@@ -188,8 +216,9 @@ const char *lino_fondo_elegido(const char *tipo);            /* "inicio" | "repo
 void lino_fondo_elegir(const char *tipo, const char *archivo);
 ```
 
-Límites: `LINO_MAX_EVENTOS 96`, `LINO_MAX_ACCESOS 5`, `LINO_TAM_ACCESO_ID 24`,
-`LINO_TAM_TITULO 64`, `LINO_TAM_NOTA 160`.
+`LinoWidgetConf { char id[24]; int pagina, variante, x, y, visible; }`. Límites:
+`LINO_MAX_EVENTOS 96`, `LINO_MAX_WIDGETS_CONF 8`, `LINO_TAM_WIDGET_ID 24`,
+`LINO_MAX_ACCESOS 5`, `LINO_TAM_ACCESO_ID 24`, `LINO_TAM_TITULO 64`, `LINO_TAM_NOTA 160`.
 
 ## 5. Variables de entorno
 

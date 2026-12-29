@@ -6,7 +6,7 @@ experiencia de tableta, con reloj, accesos directos, panel deslizable de notific
 ajustes rápidos.
 
 > **Nombre inicial:** Lino es el nombre provisional del proyecto hasta que se decida uno
-> definitivo. Estado actual: **0.7**, funcionando en un Kindle PW3.
+> definitivo. Estado actual: **0.8**, funcionando en un Kindle PW3.
 
 ![Inicio de Lino en un Kindle PW3](docs/capturas/01_inicio.png)
 
@@ -24,9 +24,9 @@ ajustes rápidos.
   usan los cuatro accesos iniciales).
 - **Dock ampliado y pie limpio:** los iconos del dock miden ahora 124 px (un 20 % más que
   104 px) y su glifo se escala un 20 %; la fila se reparte a lo ancho del pie. Los dos puntos
-  del indicador de página se colocan **encima de los iconos** en Inicio. En Inicio ya no hay
-  texto «Organizar», versión de Lino ni ayuda «Desliza arriba…». Agenda conserva su ayuda,
-  Organizar y versión para redimensionar el widget de Calendario.
+  del indicador de página se colocan **encima de los iconos** en Inicio. En Inicio se ocultan
+  la versión de Lino y la ayuda «Desliza arriba…», pero **Organizar** sigue disponible en las
+  dos páginas (en Inicio, encima del dock).
 - **Fondos personalizados:** se puede elegir una imagen de fondo que se aplica a **las dos
   páginas de Inicio** y otra para la pantalla de suspensión. El usuario deja sus propias
   imágenes (PNG, JPG, WEBP, BMP, GIF, TIFF) en `/mnt/us/lino/fondos/` para Inicio y en
@@ -71,8 +71,15 @@ ajustes rápidos.
   compatibilidad con su script; el resto usa el lanzador propio.
 - **Calendario:** app completa con rejilla mensual, navegación, selección de día, agenda y
   alta/baja de eventos. Incluye un widget en la página Agenda con tres tamaños (2×2, 4×2 y
-  4×4) y modo **Organizar** para cambiar el tamaño; los eventos y la variante se guardan en
-  `/mnt/us/lino/data/calendario.tsv` y `/mnt/us/lino/config/inicio.tsv`.
+  4×4); los eventos se guardan en `/mnt/us/lino/data/calendario.tsv`.
+- **Widgets editables con toque largo (0.8):** mantén pulsado un widget (Bible Study Hub,
+  Notas o Calendario) para abrir su menú flotante: **Eliminar del fondo**, **Mover**
+  (izquierda/derecha/arriba/abajo en pasos de 48 u), **Cambiar tamaño** (Pequeño / Mediano /
+  Grande) y **Cancelar**; tocar fuera cierra sin activar lo de abajo. **Organizar** (en Inicio
+  y Agenda) permite quitar y restaurar cada widget. Tamaño, posición y visibilidad se guardan
+  al instante en `/mnt/us/lino/config/inicio.tsv` (formato v2 con
+  `pagina<TAB>widget<TAB>variante<TAB>x<TAB>y<TAB>visible`; sigue leyendo el formato antiguo
+  de 3 columnas).
 - **Teclado general de BSH-LVGL:** el diálogo de Nuevo evento usa el mismo teclado en pantalla
   de BSH-LVGL, portado como módulo reutilizable `lino_teclado.c/.h`: QWERTY español con ñ,
   mayúsculas automáticas al empezar frase, bloqueo de mayúsculas, capas **123** y **#+=**,
@@ -240,7 +247,15 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.7**: 1.053.008 bytes, md5 `48959748712ffdcc21fcef2a42759424`.
+Build actual **Lino 0.8**: 1.068.640 bytes, md5 `d4676b976b8a070e274cc67a2ab8d214`.
+
+**Verificado en el arnés de escritorio el 29 de diciembre de 2026 (0.8):** los modos `widgets`,
+`keep_widgets` y `legacy` del arnés de host recorren el toque largo en Notas, Bible Study Hub
+y una celda del Calendario (menú principal, Mover con reanclaje, Cambiar tamaño, Eliminar del
+fondo), la restauración desde Organizar en Inicio y Añadir al fondo en Agenda, la supresión
+del clic tras el toque largo, la persistencia de `inicio.tsv` entre reinicios y la lectura del
+formato v1 de 3 columnas. Los modos `ui` y el flujo completo anterior siguen pasando. Falta
+confirmarlo con toques físicos y refrescos de tinta en el PW3.
 
 **Verificado en el PW3 el 28 de diciembre de 2026:** el diseño 0.7 (Inicio con tipografía
 Inter Bold más grande y bordes oscuros) se ve correctamente en el dispositivo, y el servidor

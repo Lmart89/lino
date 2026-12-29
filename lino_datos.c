@@ -12,7 +12,8 @@
 
 static LinoEvento eventos[LINO_MAX_EVENTOS];
 static int n_eventos;
-static int variante;
+static LinoWidgetConf widgets_conf[LINO_MAX_WIDGETS_CONF];
+static int n_widgets_conf;
 static char accesos[LINO_MAX_ACCESOS][LINO_TAM_ACCESO_ID];
 static int n_accesos;
 static char fondo_inicio[160], fondo_reposo[160];
@@ -149,25 +150,129 @@ static const char *variante_nombre(int v) {
     return v == 0 ? "pequeno" : v == 1 ? "mediano" : "grande";
 }
 
+static int variante_valor(const char *s) {
+    if (!s) return -1;
+    if (strcmp(s, "pequeno") == 0) return 0;
+    if (strcmp(s, "mediano") == 0) return 1;
+    if (strcmp(s, "grande") == 0) return 2;
+    return -1;
+}
+
+/* Corta una línea por tabuladores. Devuelve el número de campos (hasta max). */
+static int dividir_tabs(char *linea, char **campos, int max) {
+    int n = 0;
+    char *p = linea;
+    while (n < max) {
+        campos[n++] = p;
+        char *tab = strchr(p, '\t');
+        if (!tab) break;
+        *tab = 0;
+        p = tab + 1;
+    }
+    return n;
+}
+
+/* Lee config/inicio.tsv. Formato actual:
+     pagina<TAB>widget<TAB>variante<TAB>x<TAB>y<TAB>visible
+   También acepta el formato antiguo de 3 columnas
+     pagina<TAB>widget<TAB>variante
+   (posición por defecto y widget visible). */
 static void leer_config(void) {
-    variante = 2;
+    n_widgets_conf = 0;
     FILE *f = fopen(ruta_config(), "r");
     if (!f) return;
     char linea[256];
     while (fgets(linea, sizeof linea, f)) {
         linea[strcspn(linea, "\r\n")] = 0;
         if (!linea[0] || linea[0] == '#') continue;
-        int pagina = -1;
-        char widget[64] = "", valor[64] = "";
-        if (sscanf(linea, "%d\t%63[^\t]\t%63s", &pagina, widget, valor) == 3 &&
-            pagina == 1 && strcmp(widget, "calendario") == 0) {
-            if (strcmp(valor, "pequeno") == 0) variante = 0;
-            else if (strcmp(valor, "mediano") == 0) variante = 1;
-            else if (strcmp(valor, "grande") == 0) variante = 2;
+        char *campos[6] = {0};
+        int nf = dividir_tabs(linea, campos, 6);
+        if (nf < 3) continue;
+        char *fin = NULL;
+        long pagina = strtol(campos[0], &fin, 10);
+        if (fin == campos[0] || (pagina != 0 && pagina != 1)) continue;
+        char *id = campos[1];
+        while (*id == ' ') id++;
+        char *fi = id + strlen(id);
+        while (fi > id && fi[-1] == ' ') *--fi = 0;
+        if (!id[0]) continue;
+        int variante = variante_valor(campos[2]);
+        if (variante < 0) continue;
+        int x = -1, y = -1, visible = 1;
+        if (nf >= 5) {
+            long vx = strtol(campos[3], &fin, 10);
+            if (fin != campos[3] && vx >= 0 && vx <= 4096) x = (int)vx;
+            long vy = strtol(campos[4], &fin, 10);
+            if (fin != campos[4] && vy >= 0 && vy <= 4096) y = (int)vy;
+            if (x < 0 || y < 0) { x = -1; y = -1; }
         }
+        if (nf >= 6) visible = atoi(campos[5]) ? 1 : 0;
+        LinoWidgetConf *c = NULL;
+        for (int i = 0; i < n_widgets_conf; i++)
+            if (strcmp(widgets_conf[i].id, id) == 0) { c = &widgets_conf[i]; break; }
+        if (!c) {
+            if (n_widgets_conf >= LINO_MAX_WIDGETS_CONF) continue;
+            c = &widgets_conf[n_widgets_conf++];
+        }
+        memset(c, 0, sizeof *c);
+        snprintf(c->id, sizeof c->id, "%s", id);
+        c->pagina = (int)pagina;
+        c->variante = variante;
+        c->x = x;
+        c->y = y;
+        c->visible = visible;
     }
     fclose(f);
-    if (variante < 0 || variante > 2) variante = 2;
+}
+
+static void guardar_config(void) {
+    asegurar_carpetas();
+    const char *ruta = ruta_config();
+    char tmp[512];
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", ruta) >= (int)sizeof tmp) return;
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    fprintf(f, "# Lino inicio - version 2\n");
+    fprintf(f, "# pagina\twidget\tvariante\tx\ty\tvisible\n");
+    for (int i = 0; i < n_widgets_conf; i++) {
+        LinoWidgetConf *c = &widgets_conf[i];
+        fprintf(f, "%d\t%s\t%s\t%d\t%d\t%d\n", c->pagina, c->id,
+                variante_nombre(c->variante), c->x, c->y, c->visible);
+    }
+    fclose(f);
+    if (rename(tmp, ruta) != 0) { remove(ruta); rename(tmp, ruta); }
+}
+
+int lino_widget_conf_cargar(const char *id, LinoWidgetConf *salida) {
+    if (!id || !salida) return 0;
+    for (int i = 0; i < n_widgets_conf; i++) {
+        if (strcmp(widgets_conf[i].id, id) == 0) {
+            *salida = widgets_conf[i];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void lino_widget_conf_guardar(const char *id, int pagina, int variante, int x, int y, int visible) {
+    if (!id || !id[0]) return;
+    if (variante < 0) variante = 0;
+    if (variante > 2) variante = 2;
+    LinoWidgetConf *c = NULL;
+    for (int i = 0; i < n_widgets_conf; i++)
+        if (strcmp(widgets_conf[i].id, id) == 0) { c = &widgets_conf[i]; break; }
+    if (!c) {
+        if (n_widgets_conf >= LINO_MAX_WIDGETS_CONF) return;
+        c = &widgets_conf[n_widgets_conf++];
+        memset(c, 0, sizeof *c);
+        snprintf(c->id, sizeof c->id, "%s", id);
+    }
+    c->pagina = pagina == 0 ? 0 : 1;
+    c->variante = variante;
+    c->x = x;
+    c->y = y;
+    c->visible = visible ? 1 : 0;
+    guardar_config();
 }
 
 void lino_datos_iniciar(void) {
@@ -177,23 +282,26 @@ void lino_datos_iniciar(void) {
     leer_fondos_config();
 }
 
-int lino_calendario_variante(void) { return variante; }
+int lino_calendario_variante(void) {
+    LinoWidgetConf c;
+    if (lino_widget_conf_cargar("calendario", &c) && c.variante >= 0 && c.variante <= 2)
+        return c.variante;
+    return 2;
+}
 
 void lino_calendario_fijar_variante(int v) {
     if (v < 0) v = 0;
     if (v > 2) v = 2;
-    variante = v;
-    asegurar_carpetas();
-    const char *ruta = ruta_config();
-    char tmp[512];
-    if (snprintf(tmp, sizeof tmp, "%s.tmp", ruta) >= (int)sizeof tmp) return;
-    FILE *f = fopen(tmp, "w");
-    if (!f) return;
-    fprintf(f, "# Lino inicio - version 1\n");
-    fprintf(f, "# pagina\twidget\tvariante\n");
-    fprintf(f, "1\tcalendario\t%s\n", variante_nombre(variante));
-    fclose(f);
-    if (rename(tmp, ruta) != 0) { remove(ruta); rename(tmp, ruta); }
+    LinoWidgetConf c;
+    if (!lino_widget_conf_cargar("calendario", &c)) {
+        memset(&c, 0, sizeof c);
+        snprintf(c.id, sizeof c.id, "calendario");
+        c.pagina = 1;
+        c.x = c.y = -1;
+        c.visible = 1;
+    }
+    c.variante = v;
+    lino_widget_conf_guardar(c.id, c.pagina, c.variante, c.x, c.y, c.visible);
 }
 
 static const char *ACCESOS_DEFECTO[] = {"biblia", "folio", "documentos", "calendario"};

@@ -234,16 +234,34 @@ un modelo de página (`pagina → lista de widgets → variante`) y se recalcula
 primera versión no necesita arrastrar libremente tarjetas: el orden se puede editar con
 botones ↑/↓ o se deja según el registro.
 
-Configuración inicial de ejemplo (`config/inicio.tsv`):
+Configuración inicial de ejemplo (`config/inicio.tsv`, formato v2 implementado):
 
 ```text
-# version 1
-# pagina  widget       variante  columna  fila
-1         calendario   grande    0        0
+# Lino inicio - version 2
+# pagina	widget	variante	x	y	visible
+0	biblia	pequeno	52	344	1
+0	notas	mediano	52	526	1
+1	calendario	grande	48	186	1
 ```
 
-Validación al leer: si una variante no existe o se sale de la rejilla, se usa la variante por
-defecto y se escribe una línea en el log; nunca se rompe el inicio.
+`x`, `y` están en unidades de diseño 1072×1448 (se limitan a pantalla) y `visible` guarda si
+el widget está en el fondo (`0` = quitado, conserva variante y posición). Las líneas antiguas
+de 3 columnas (`1\tcalendario\tmediano`) se siguen leyendo con posición por defecto y
+`visible=1`. Validación al leer: valores desconocidos o que no existen usan la variante por
+defecto; nunca se rompe el inicio.
+
+Implementación actual (resumen; detalle en `docs/traspaso/02_interfaz.md`):
+
+- **Toque largo** en cualquier widget (BSH, Notas, Calendario o zonas vacías de su rectángulo)
+  abre un menú flotante (`wm`) con **Eliminar del fondo**, **Mover** (pasos de 48 u con
+  submenú que permanece abierto), **Cambiar tamaño** (Pequeño / Mediano / Grande, con ✓ en la
+  activa) y **Cancelar**; tocar fuera cierra. Los clics de widgets se suprimen 1200 ms.
+- **Variantes:** BSH 968×146 / 968×224 / 968×300 (por defecto pequeña en (52,344)); Notas
+  480×300 / 976×300 / 976×480 (por defecto mediana en (52,526)); Calendario 480×480 / 976×480 /
+  976×976 (2×2 / 4×2 / 4×4, por defecto grande en (48,186)).
+- **Organizar** está en el pie de Inicio (y=1142) y de Agenda (y=1316): en Inicio abre la hoja
+  con una fila por widget (estado + Quitar/Restaurar); en Agenda mantiene las tres variantes y
+  añade Quitar/Añadir al fondo. Todo se guarda al instante en `inicio.tsv` (tmp + rename).
 
 ## 4. Datos y configuración en `/mnt/us/lino/`
 

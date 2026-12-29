@@ -146,7 +146,15 @@ Notas de comportamiento:
   diálogo antes de `lino_evento_borrar()`).
 - **Nuevo evento:** botón “+ Agregar evento” o acción dinámica del dock; diálogo con campo,
   teclado, hora ±30 min, Guardar/Cancelar; ↵ en el teclado equivale a Guardar.
-- **Organizar (desde Agenda):** hoja inferior con Pequeño (2×2), Mediano (4×2), Grande (4×4).
+- **Organizar (desde Agenda):** hoja inferior con Pequeño (2×2), Mediano (4×2), Grande (4×4),
+  botón `Quitar del fondo` / `Añadir al fondo` y `Listo`. Desde Inicio abre **Organizar
+  Inicio** (`inicio_editar`): una fila por widget con su estado (“En el fondo · variante” /
+  “Quitado del fondo”) y `Quitar`/`Restaurar`, más `Listo`.
+- **Toque largo en un widget (Inicio o Agenda):** menú flotante `wm` con `Eliminar del fondo`,
+  `Mover` (submenú: izquierda, derecha, arriba, abajo en pasos de 48 u y `Listo`) y
+  `Cambiar tamaño` (Pequeño/Mediano/Grande con su medida y `Listo`); tocar fuera cierra sin
+  activar lo de abajo. Tras un toque largo se suprimen los clics durante 1200 ms. Detalle en
+  `02_interfaz.md`.
 - Cierre de la app: botón atrás llama a `cal_app_cerrar_cb`, que destruye la página del
   calendario y vuelve a Inicio.
 

@@ -39,7 +39,7 @@ los escáneres los convierten a A8.
 
 1. En `lino_abrir_ajustes()`, inserta una fila con `pagina_fila(pagina, y, &li_icono, "Título",
    valor, callback)` y ajusta los `y += U(120)` siguientes. La página es desplazable en
-   vertical si crece demasiado; comprueba que el pie (“Lino 0.7 · …”) no pisa filas en PW3.
+   vertical si crece demasiado; comprueba que el pie (“Lino 0.8 · …”) no pisa filas en PW3.
 2. Define el callback `static void al_ajuste_xxx(lv_event_t *e)`.
 3. Si la opción abre una subpágina, usa `pagina_crear()` con un `tipo` nuevo y haz que
    `pagina_cerrar_cb()` vuelva a Ajustes para ese tipo.

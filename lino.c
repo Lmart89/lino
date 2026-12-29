@@ -2211,6 +2211,11 @@ static void cal_editar_listo_cb(lv_event_t *e);
 static void calendario_widget_crear(lv_obj_t *p);
 static void calendario_widget_dibujar(void);
 
+/* Menú de toque prolongado de los widgets (definido más abajo). */
+static int widget_clic_suprimido(void);
+static void widget_largo_cb(lv_event_t *e);
+static void widget_marcar_largo(lv_obj_t *raiz, const char *id);
+
 static const char *CAL_MESES[] = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
                                   "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
 static const char *CAL_MESES_CORTOS[] = {"ene", "feb", "mar", "abr", "may", "jun", "jul",
@@ -2310,12 +2315,14 @@ static void calendario_iniciar_estado(void) {
 }
 
 static void cal_dia_cb(lv_event_t *e) {
+    if (widget_clic_suprimido()) return;
     int d = (int)(intptr_t)lv_event_get_user_data(e);
     cal_sel_a = cal_vista_a; cal_sel_m = cal_vista_m; cal_sel_d = d;
     calendario_refrescar();
 }
 
 static void cal_semana_cb(lv_event_t *e) {
+    if (widget_clic_suprimido()) return;
     int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (i < 0 || i > 6) return;
     cal_sel_a = cal_sem_a[i]; cal_sel_m = cal_sem_m[i]; cal_sel_d = cal_sem_d[i];
@@ -2335,6 +2342,7 @@ static void cal_mover_mes(int delta) {
 }
 
 static void cal_mes_cb(lv_event_t *e) {
+    if (widget_clic_suprimido()) return;
     int delta = (int)(intptr_t)lv_event_get_user_data(e);
     cal_mover_mes(delta);
     calendario_refrescar();
@@ -2342,14 +2350,23 @@ static void cal_mes_cb(lv_event_t *e) {
 
 static void cal_hoy_cb(lv_event_t *e) {
     (void)e;
+    if (widget_clic_suprimido()) return;
     int a, m, d;
     cal_hoy(&a, &m, &d);
     cal_vista_a = cal_sel_a = a; cal_vista_m = cal_sel_m = m; cal_sel_d = d;
     calendario_refrescar();
 }
 
-static void cal_widget_abrir_cb(lv_event_t *e) { (void)e; cal_app_abrir(); }
-static void cal_widget_agregar_cb(lv_event_t *e) { (void)e; cal_dialogo_abrir(); }
+static void cal_widget_abrir_cb(lv_event_t *e) {
+    (void)e;
+    if (widget_clic_suprimido()) return;
+    cal_app_abrir();
+}
+static void cal_widget_agregar_cb(lv_event_t *e) {
+    (void)e;
+    if (widget_clic_suprimido()) return;
+    cal_dialogo_abrir();
+}
 static void cal_app_agregar_cb(lv_event_t *e) { (void)e; cal_dialogo_abrir(); }
 static void cal_app_cerrar_cb(lv_event_t *e) {
     (void)e;
@@ -2633,11 +2650,392 @@ static void calendario_widget_dibujar(void) {
     if (cal_variante == 0) cal_widget_pequeno();
     else if (cal_variante == 1) cal_widget_mediano();
     else cal_widget_grande();
+    widget_marcar_largo(cal_widget, "calendario");
+}
+
+/* ------------------------------------------------------------------ */
+/* Widgets de Inicio y Agenda: configuración y menú de toque largo     */
+/* ------------------------------------------------------------------ */
+
+static int pagina_actual;
+
+typedef struct {
+    const char *id;             /* id persistido en config/inicio.tsv */
+    const char *nombre;         /* nombre visible */
+    int pagina;                 /* 0 = Inicio, 1 = Agenda */
+    int x, y;                   /* posición por defecto (1072x1448) */
+    int var_def;                /* variante por defecto */
+    int w[3], h[3];             /* tamaño en unidades de diseño */
+    const char *var_nom[3];     /* nombres de las variantes */
+    const char *var_dim[3];     /* medida visible de cada variante */
+} LinoWidgetDef;
+
+#define WIDGET_ANCHO_DIS 1072
+#define WIDGET_ALTO_DIS 1448
+
+static const LinoWidgetDef WIDGETS[] = {
+    {"biblia", "Bible Study Hub", 0, 52, 344, 0,
+     {968, 968, 968}, {146, 224, 300},
+     {"Pequeño", "Mediano", "Grande"}, {"968 × 146", "968 × 224", "968 × 300"}},
+    {"notas", "Notas · KindlePad", 0, 52, 526, 1,
+     {480, 976, 976}, {300, 300, 480},
+     {"Pequeño", "Mediano", "Grande"}, {"480 × 300", "976 × 300", "976 × 480"}},
+    {"calendario", "Calendario", 1, 48, 186, 2,
+     {480, 976, 976}, {480, 480, 976},
+     {"Pequeño", "Mediano", "Grande"}, {"2 × 2", "4 × 2", "4 × 4"}},
+};
+#define N_WIDGETS_DEF ((int)(sizeof WIDGETS / sizeof WIDGETS[0]))
+
+static const LinoMiniApp *widget_notas_app(void) {
+    for (int i = 0; i < lino_apps_total(); i++) {
+        LinoMiniApp *a = lino_app(i);
+        if (a && strcmp(a->widget, "notas") == 0) return a;
+    }
+    return NULL;
+}
+
+static int widget_def_disponible(const LinoWidgetDef *d) {
+    if (!d) return 0;
+    if (strcmp(d->id, "notas") == 0) return widget_notas_app() != NULL;
+    return 1;
+}
+
+static const LinoWidgetDef *widget_def_por_id(const char *id) {
+    if (!id) return NULL;
+    for (int i = 0; i < N_WIDGETS_DEF; i++)
+        if (strcmp(WIDGETS[i].id, id) == 0) return &WIDGETS[i];
+    return NULL;
+}
+
+static void widget_conf_ajustar(const LinoWidgetDef *d, LinoWidgetConf *c) {
+    int w = d->w[c->variante], h = d->h[c->variante];
+    if (c->x < 0) c->x = 0;
+    if (c->y < 0) c->y = 0;
+    if (c->x > WIDGET_ANCHO_DIS - w) c->x = WIDGET_ANCHO_DIS - w;
+    if (c->y > WIDGET_ALTO_DIS - h) c->y = WIDGET_ALTO_DIS - h;
+}
+
+/* Rellena la configuración efectiva de un widget: lo guardado o, si falta,
+   los valores por defecto. La posición se limita a la pantalla. */
+static void widget_conf_efectiva(const LinoWidgetDef *d, LinoWidgetConf *c) {
+    memset(c, 0, sizeof *c);
+    snprintf(c->id, sizeof c->id, "%s", d->id);
+    c->pagina = d->pagina;
+    c->variante = d->var_def;
+    c->x = d->x;
+    c->y = d->y;
+    c->visible = 1;
+    LinoWidgetConf g;
+    if (lino_widget_conf_cargar(d->id, &g)) {
+        if (g.variante >= 0 && g.variante <= 2) c->variante = g.variante;
+        if (g.x >= 0 && g.y >= 0) { c->x = g.x; c->y = g.y; }
+        c->visible = g.visible ? 1 : 0;
+    }
+    widget_conf_ajustar(d, c);
+}
+
+static void widget_conf_guardar_efectiva(const LinoWidgetDef *d, const LinoWidgetConf *c) {
+    lino_widget_conf_guardar(d->id, d->pagina, c->variante, c->x, c->y, c->visible);
+}
+
+static void al_abrir_biblia(lv_event_t *e);
+static void reconstruir_pagina_widgets(int pagina);
+static void inicio_organizar_abrir(void);
+
+/* --- Menú flotante de un widget (mismo patrón que el menú del dock) --- */
+
+#define WM_ANCHO 640
+#define WM_FILA_ALTO 80
+#define WM_FILA_PASO 88
+#define WM_PASO_MOVER 48
+
+static lv_obj_t *wm;
+static char wm_id[LINO_TAM_WIDGET_ID];
+static int wm_modo;              /* 0 principal, 1 mover, 2 tamaño */
+static uint32_t wm_largo_tick;
+
+static int widget_clic_suprimido(void) {
+    return wm_largo_tick && lv_tick_elaps(wm_largo_tick) < 1200;
+}
+
+static void wm_cerrar(void) {
+    if (wm) { lv_obj_delete(wm); wm = NULL; }
+    kp_limpiar();
+}
+
+/* Cerrar y redibujar el menú se difiere con lv_async_call: las acciones se
+   disparan desde filas del propio menú y no se debe borrar su contenedor
+   dentro del evento de clic. */
+static void wm_cerrar_async(void *p) { (void)p; wm_cerrar(); }
+
+static void wm_fondo_cb(lv_event_t *e) {
+    if (lv_event_get_target(e) != wm) return;
+    lv_async_call(wm_cerrar_async, NULL);
+}
+
+/* La tarjeta traga los clics en su fondo (título, separadores) para que no
+   lleguen al velo y cierren el menú por accidente. */
+static void wm_sheet_cb(lv_event_t *e) { (void)e; }
+
+static void wm_fila(lv_obj_t *p, int y, int ancho, const char *txt, const char *sub,
+                    lv_event_cb_t cb, int op, int activo) {
+    lv_obj_t *c = caja_clic(p);
+    lv_obj_set_pos(c, U(24), y);
+    lv_obj_set_size(c, ancho - U(48), U(WM_FILA_ALTO));
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(c, activo ? TINTA : NUBE, 0);
+    lv_obj_set_style_bg_color(c, activo ? TINTA_2 : PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(c, U(2), 0);
+    lv_obj_set_style_border_color(c, LINEA, 0);
+    lv_obj_set_style_radius(c, U(24), 0);
+    pulsable(c, cb, (void *)(intptr_t)op);
+    lv_obj_t *l = texto_en(c, f_app, txt, U(28), 0, activo ? BLANCO : TINTA);
+    lv_obj_set_width(l, ancho - U(48) - U(56) - U(28));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(l, lv_font_get_line_height(f_app));
+    if (sub) {
+        lv_obj_set_y(l, U(7));
+        lv_obj_t *s = texto_en(c, f_micro, sub, U(28), U(43), activo ? lv_color_hex(0xC8C8C8) : GRIS);
+        lv_obj_set_width(s, ancho - U(48) - U(56) - U(28));
+        lv_label_set_long_mode(s, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(s, lv_font_get_line_height(f_micro));
+    } else {
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, U(28), 0);
+    }
+    if (activo) {
+        lv_obj_t *ck = texto_en(c, f_app, "✓", 0, 0, BLANCO);
+        lv_obj_align(ck, LV_ALIGN_RIGHT_MID, -U(24), 0);
+    }
+}
+
+static int wm_filas(void) {
+    return wm_modo == 0 ? 4 : wm_modo == 1 ? 5 : 4;
+}
+
+static void wm_dibujar(void);
+static void wm_dibujar_async(void *p) { (void)p; wm_dibujar(); }
+static void wm_accion_cb(lv_event_t *e);
+static void wm_mover_cb(lv_event_t *e);
+static void wm_tamano_cb(lv_event_t *e);
+
+static void wm_dibujar(void) {
+    if (!wm) return;
+    const LinoWidgetDef *d = widget_def_por_id(wm_id);
+    if (!d) { wm_cerrar(); return; }
+    lv_obj_clean(wm);
+
+    LinoWidgetConf c;
+    widget_conf_efectiva(d, &c);
+    int ancho = U(WM_ANCHO);
+    int alto = U(134) + wm_filas() * U(WM_FILA_PASO);
+    int wx = U(c.x), wy = U(c.y), ww = U(d->w[c.variante]), wh = U(d->h[c.variante]);
+    int x = wx + (ww - ancho) / 2;
+    if (x < U(24)) x = U(24);
+    if (x + ancho > W - U(24)) x = W - ancho - U(24);
+    int y = wy + wh + U(16);
+    if (y + alto > H - U(24)) {
+        int arriba = wy - alto - U(16);
+        if (arriba >= U(24)) {
+            y = arriba;
+        } else {
+            y = H - U(24) - alto;
+            if (y < U(24)) y = U(24);
+        }
+    }
+
+    lv_obj_t *sheet = caja_clic(wm);
+    lv_obj_add_event_cb(sheet, wm_sheet_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_pos(sheet, x, y);
+    lv_obj_set_size(sheet, ancho, alto);
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(sheet, BLANCO, 0);
+    lv_obj_set_style_border_width(sheet, U(2), 0);
+    lv_obj_set_style_border_color(sheet, TINTA, 0);
+    lv_obj_set_style_radius(sheet, U(34), 0);
+    lv_obj_set_style_shadow_width(sheet, U(22), 0);
+    lv_obj_set_style_shadow_color(sheet, TINTA, 0);
+    lv_obj_set_style_shadow_opa(sheet, LV_OPA_20, 0);
+    lv_obj_set_style_shadow_offset_y(sheet, U(8), 0);
+
+    int ry = U(118);
+    if (wm_modo == 0) {
+        texto_en(sheet, f_tarj_tit, d->nombre, U(56), U(30), TINTA);
+        texto_en(sheet, f_micro, "WIDGET · MANTÉN PULSADO PARA EDITAR", U(56), U(80), GRIS_2);
+        wm_fila(sheet, ry, ancho, "Eliminar del fondo", NULL, wm_accion_cb, 1, 0);
+        ry += U(WM_FILA_PASO);
+        wm_fila(sheet, ry, ancho, "Mover", NULL, wm_accion_cb, 2, 0);
+        ry += U(WM_FILA_PASO);
+        wm_fila(sheet, ry, ancho, "Cambiar tamaño", NULL, wm_accion_cb, 3, 0);
+        ry += U(WM_FILA_PASO);
+        wm_fila(sheet, ry, ancho, "Cancelar", NULL, wm_accion_cb, 0, 0);
+    } else if (wm_modo == 1) {
+        texto_en(sheet, f_tarj_tit, "Mover widget", U(56), U(30), TINTA);
+        texto_en(sheet, f_micro, "TOCA UNA DIRECCIÓN PARA DESPLAZARLO", U(56), U(80), GRIS_2);
+        wm_fila(sheet, ry, ancho, "← Mover a la izquierda", NULL, wm_mover_cb, -1, 0);
+        ry += U(WM_FILA_PASO);
+        wm_fila(sheet, ry, ancho, "Mover a la derecha →", NULL, wm_mover_cb, 1, 0);
+        ry += U(WM_FILA_PASO);
+        wm_fila(sheet, ry, ancho, "Mover arriba", NULL, wm_mover_cb, 2, 0);
+        ry += U(WM_FILA_PASO);
+        wm_fila(sheet, ry, ancho, "Mover abajo", NULL, wm_mover_cb, 3, 0);
+        ry += U(WM_FILA_PASO);
+        wm_fila(sheet, ry, ancho, "Listo", NULL, wm_accion_cb, 0, 0);
+    } else {
+        texto_en(sheet, f_tarj_tit, "Tamaño del widget", U(56), U(30), TINTA);
+        texto_en(sheet, f_micro, d->nombre, U(56), U(80), GRIS_2);
+        for (int i = 0; i < 3; i++) {
+            wm_fila(sheet, ry, ancho, d->var_nom[i], d->var_dim[i], wm_tamano_cb, i, i == c.variante);
+            ry += U(WM_FILA_PASO);
+        }
+        wm_fila(sheet, ry, ancho, "Listo", NULL, wm_accion_cb, 0, 0);
+    }
+    kp_limpiar();
+}
+
+static void wm_accion_cb(lv_event_t *e) {
+    int op = (int)(intptr_t)lv_event_get_user_data(e);
+    if (op == 1) {
+        const LinoWidgetDef *d = widget_def_por_id(wm_id);
+        if (!d) { lv_async_call(wm_cerrar_async, NULL); return; }
+        LinoWidgetConf c;
+        widget_conf_efectiva(d, &c);
+        c.visible = 0;
+        widget_conf_guardar_efectiva(d, &c);
+        reconstruir_pagina_widgets(d->pagina);
+        lv_async_call(wm_cerrar_async, NULL);
+        avisar("Widget quitado del fondo");
+    } else if (op == 2) {
+        wm_modo = 1;
+        lv_async_call(wm_dibujar_async, NULL);
+    } else if (op == 3) {
+        wm_modo = 2;
+        lv_async_call(wm_dibujar_async, NULL);
+    } else {
+        lv_async_call(wm_cerrar_async, NULL);
+    }
+}
+
+static void wm_mover_cb(lv_event_t *e) {
+    int dir = (int)(intptr_t)lv_event_get_user_data(e);
+    const LinoWidgetDef *d = widget_def_por_id(wm_id);
+    if (!d) return;
+    LinoWidgetConf c;
+    widget_conf_efectiva(d, &c);
+    int dx = dir == -1 ? -1 : dir == 1 ? 1 : 0;
+    int dy = dir == 2 ? -1 : dir == 3 ? 1 : 0;
+    int nx = c.x + dx * WM_PASO_MOVER;
+    int ny = c.y + dy * WM_PASO_MOVER;
+    LinoWidgetConf prueba = c;
+    prueba.x = nx;
+    prueba.y = ny;
+    widget_conf_ajustar(d, &prueba);
+    if (prueba.x == c.x && prueba.y == c.y) {
+        avisar("El widget ya está en el borde");
+        return;
+    }
+    widget_conf_guardar_efectiva(d, &prueba);
+    reconstruir_pagina_widgets(d->pagina);
+    lv_async_call(wm_dibujar_async, NULL);
+}
+
+static void wm_tamano_cb(lv_event_t *e) {
+    int v = (int)(intptr_t)lv_event_get_user_data(e);
+    const LinoWidgetDef *d = widget_def_por_id(wm_id);
+    if (!d) return;
+    LinoWidgetConf c;
+    widget_conf_efectiva(d, &c);
+    if (v == c.variante) return;
+    c.variante = v;
+    widget_conf_ajustar(d, &c);
+    widget_conf_guardar_efectiva(d, &c);
+    reconstruir_pagina_widgets(d->pagina);
+    lv_async_call(wm_dibujar_async, NULL);
+}
+
+static void wm_abrir(const char *id) {
+    if (wm) return;
+    const LinoWidgetDef *d = widget_def_por_id(id);
+    if (!d) return;
+    snprintf(wm_id, sizeof wm_id, "%s", id);
+    wm_modo = 0;
+    wm = caja_clic(lv_layer_top());
+    lv_obj_set_size(wm, W, H);
+    lv_obj_set_style_bg_opa(wm, LV_OPA_TRANSP, 0);
+    lv_obj_add_event_cb(wm, wm_fondo_cb, LV_EVENT_CLICKED, NULL);
+    wm_dibujar();
+}
+
+static void widget_largo_cb(lv_event_t *e) {
+    const char *id = lv_event_get_user_data(e);
+    wm_largo_tick = lv_tick_get();
+    wm_abrir(id);
+}
+
+/* Engancha el toque largo a todos los hijos clicables del widget (días,
+   botones, tarjeta pequeña...). El propio contenedor no es clicable para no
+   bloquear los gestos de página en sus zonas vacías. */
+static void widget_marcar_largo(lv_obj_t *raiz, const char *id) {
+    if (!raiz) return;
+    uint32_t n = lv_obj_get_child_count(raiz);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *c = lv_obj_get_child(raiz, i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE))
+            lv_obj_add_event_cb(c, widget_largo_cb, LV_EVENT_LONG_PRESSED, (void *)id);
+        widget_marcar_largo(c, id);
+    }
+}
+
+/* Toque largo sobre zonas vacías de un widget (el contenedor del calendario
+   o el fondo de la página dentro de su rectángulo): el evento llega a la
+   página y aquí se busca qué widget visible contiene el punto. */
+static void pagina_largo_cb(lv_event_t *e) {
+    int pagina = (int)(intptr_t)lv_event_get_user_data(e);
+    if (pagina != pagina_actual || wm) return;
+    lv_indev_t *in = lv_indev_active();
+    if (!in) return;
+    lv_point_t pt;
+    lv_indev_get_point(in, &pt);
+    for (int i = 0; i < N_WIDGETS_DEF; i++) {
+        const LinoWidgetDef *d = &WIDGETS[i];
+        if (d->pagina != pagina || !widget_def_disponible(d)) continue;
+        LinoWidgetConf c;
+        widget_conf_efectiva(d, &c);
+        if (!c.visible) continue;
+        lv_area_t a;
+        a.x1 = U(c.x);
+        a.y1 = U(c.y);
+        a.x2 = a.x1 + U(d->w[c.variante]) - 1;
+        a.y2 = a.y1 + U(d->h[c.variante]) - 1;
+        if (lv_area_is_point_on(&a, &pt, 0)) {
+            wm_largo_tick = lv_tick_get();
+            wm_abrir(d->id);
+            break;
+        }
+    }
+}
+
+static void widget_biblia_cb(lv_event_t *e) {
+    if (widget_clic_suprimido()) return;
+    al_abrir_biblia(e);
+}
+
+static void widget_notas_cb(lv_event_t *e) {
+    if (widget_clic_suprimido()) return;
+    cajon_addon_cb(e);
 }
 
 static void calendario_widget_crear(lv_obj_t *p) {
+    /* El propio widget no es clicable (deja pasar los gestos de página en
+       sus zonas vacías); el toque largo se engancha a sus hijos clicables y
+       al fondo de la página a través de la tabla de widgets. */
+    const LinoWidgetDef *d = widget_def_por_id("calendario");
+    LinoWidgetConf cfg;
+    widget_conf_efectiva(d, &cfg);
+    cal_widget = NULL;
+    cal_variante = cfg.variante;
+    if (!cfg.visible) return;
     cal_widget = caja(p);
-    lv_obj_set_pos(cal_widget, U(48), U(186));
+    lv_obj_set_pos(cal_widget, U(cfg.x), U(cfg.y));
     lv_obj_set_style_bg_opa(cal_widget, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(cal_widget, BLANCO, 0);
     lv_obj_set_style_border_width(cal_widget, U(2), 0);
@@ -2930,15 +3328,38 @@ void lino_calendario_nuevo_evento(void) {
 
 static void cal_variante_cb(lv_event_t *e) {
     int v = (int)(intptr_t)lv_event_get_user_data(e);
-    if (v == cal_variante) return;
+    const LinoWidgetDef *d = widget_def_por_id("calendario");
+    LinoWidgetConf c;
+    widget_conf_efectiva(d, &c);
+    if (c.variante == v) return;
+    c.variante = v;
+    widget_conf_ajustar(d, &c);
+    widget_conf_guardar_efectiva(d, &c);
     cal_variante = v;
-    lino_calendario_fijar_variante(v);
-    calendario_widget_dibujar();
+    if (cal_widget) {
+        lv_obj_set_pos(cal_widget, U(c.x), U(c.y));
+        calendario_widget_dibujar();
+    }
     if (cal_editar) cal_editar_dibujar();
     kp_limpiar();
 }
 
 static void cal_editar_listo_cb(lv_event_t *e) { (void)e; cal_editar_cerrar(); }
+
+/* Quitar / restaurar el widget de Calendario desde Organizar (Agenda). */
+static void redibujar_agenda_async(void *p) { (void)p; reconstruir_pagina_widgets(1); }
+
+static void cal_visibilidad_cb(lv_event_t *e) {
+    (void)e;
+    const LinoWidgetDef *d = widget_def_por_id("calendario");
+    LinoWidgetConf c;
+    widget_conf_efectiva(d, &c);
+    c.visible = !c.visible;
+    widget_conf_guardar_efectiva(d, &c);
+    /* Diferido: redibujar la hoja borra el botón pulsado. */
+    lv_async_call(redibujar_agenda_async, NULL);
+    avisar(c.visible ? "Calendario restaurado en Agenda" : "Calendario quitado del fondo");
+}
 
 static void cal_editar_dibujar(void) {
     if (!cal_editar) return;
@@ -2984,9 +3405,28 @@ static void cal_editar_dibujar(void) {
         }
     }
 
-    texto_en(sheet, f_texto, "El cambio se guarda al instante.", U(56), U(330), GRIS_2);
+    LinoWidgetConf cc;
+    widget_conf_efectiva(widget_def_por_id("calendario"), &cc);
+
+    texto_en(sheet, f_texto, "El cambio se guarda al instante.", U(56), U(318), GRIS_2);
+
+    /* Quitar del fondo o recuperarlo si estaba oculto. */
+    lv_obj_t *tg = caja_clic(sheet);
+    lv_obj_set_pos(tg, U(56), U(356));
+    lv_obj_set_size(tg, U(400), U(64));
+    lv_obj_set_style_bg_opa(tg, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(tg, cc.visible ? BLANCO : TINTA, 0);
+    lv_obj_set_style_bg_color(tg, cc.visible ? PULSO : TINTA_2, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(tg, U(2), 0);
+    lv_obj_set_style_border_color(tg, cc.visible ? LINEA : TINTA, 0);
+    lv_obj_set_style_radius(tg, LV_RADIUS_CIRCLE, 0);
+    pulsable(tg, cal_visibilidad_cb, NULL);
+    lv_obj_t *tgl = texto(tg, f_app, cc.visible ? "Quitar del fondo" : "Añadir al fondo");
+    lv_obj_set_style_text_color(tgl, cc.visible ? TINTA : BLANCO, 0);
+    lv_obj_center(tgl);
+
     lv_obj_t *ok = caja_clic(sheet);
-    lv_obj_set_pos(ok, U(780), U(336));
+    lv_obj_set_pos(ok, U(780), U(356));
     lv_obj_set_size(ok, U(236), U(64));
     lv_obj_set_style_bg_opa(ok, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(ok, TINTA, 0);
@@ -3022,7 +3462,6 @@ static lv_obj_t *lbl_reloj, *lbl_fecha, *lbl_saludo;
 static lv_obj_t *btn_badge;
 static lv_obj_t *hojas, *paginas[2], *puntos[2], *lbl_ayuda_pagina, *cajon;
 static lv_obj_t *cajon_lista;
-static int pagina_actual;
 static Gesto gesto_pagina = {0, 0, 0, 0};
 static lv_obj_t *fondo_img, *btn_organizar, *lbl_version_lino;
 
@@ -3085,7 +3524,7 @@ static void al_calculadora_cb(lv_event_t *e) { (void)e; avisar("Calculadora: pr�
 static void al_organizar_cb(lv_event_t *e) {
     (void)e;
     if (pagina_actual == 1) cal_organizar_abrir();
-    else avisar("Aún no hay widgets en Inicio");
+    else inicio_organizar_abrir();
 }
 
 /* ------------------------------------------------------------------ */
@@ -3534,34 +3973,71 @@ static void acceso_home(lv_obj_t *p, int cx, int y, const lv_image_dsc_t *ic,
     lv_obj_set_pos(l, cx - U(116), y + U(134));
 }
 
+/* Tarjeta de Bible Study Hub (Inicio). Si BSH no está instalado, al pulsarla
+   se avisa sin salir de Lino. Mantener pulsado abre su menú. */
+static void widget_biblia_crear(lv_obj_t *p) {
+    const LinoWidgetDef *d = widget_def_por_id("biblia");
+    LinoWidgetConf cfg;
+    widget_conf_efectiva(d, &cfg);
+    if (!cfg.visible) return;
+    int wd = d->w[cfg.variante], ht = d->h[cfg.variante];
+
+    lv_obj_t *card = caja_clic(p);
+    lv_obj_set_pos(card, U(cfg.x), U(cfg.y));
+    lv_obj_set_size(card, U(wd), U(ht));
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(card, TINTA, 0);
+    lv_obj_set_style_bg_color(card, TINTA_2, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(card, U(30), 0);
+    pulsable(card, widget_biblia_cb, NULL);
+    lv_obj_add_event_cb(card, widget_largo_cb, LV_EVENT_LONG_PRESSED, (void *)"biblia");
+    lv_obj_t *cc = caja(card);
+    lv_obj_set_size(cc, U(86), U(86));
+    lv_obj_set_style_bg_opa(cc, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(cc, BLANCO, 0);
+    lv_obj_set_style_radius(cc, LV_RADIUS_CIRCLE, 0);
+    lv_obj_align(cc, LV_ALIGN_LEFT_MID, U(28), 0);
+    lv_obj_t *ci = imagen(cc, &li_book, TINTA);
+    lv_image_set_scale(ci, 160);
+    lv_obj_center(ci);
+    /* El bloque de texto queda centrado en vertical en las tres alturas. */
+    int oy = (ht - 146) / 2;
+    texto_en(card, f_micro, "CONTINUAR", U(138), U(22 + oy), lv_color_hex(0xD2D2D2));
+    texto_en(card, f_tarj_tit, "Bible Study Hub", U(138), U(46 + oy), BLANCO);
+    texto_en(card, f_texto, "Lectura y estudio · RV1960", U(138), U(98 + oy), lv_color_hex(0xD6D6D6));
+    lv_obj_t *go = imagen(card, &li_arrow, BLANCO);
+    lv_image_set_scale(go, 140);
+    lv_obj_align(go, LV_ALIGN_RIGHT_MID, -U(30), 0);
+}
+
 /* Widget de notas: lo declara un add-on (manifest widget=notas) y se alimenta
    de data/apps/<id>/widget.tsv, que la app escribe de forma atómica. Lino solo
    lo lee. Tocar la tarjeta abre el add-on. */
 static void widget_notas_crear(lv_obj_t *p) {
-    const LinoMiniApp *app = NULL;
+    const LinoMiniApp *app = widget_notas_app();
+    if (!app) return;
+    const LinoWidgetDef *d = widget_def_por_id("notas");
+    LinoWidgetConf cfg;
+    widget_conf_efectiva(d, &cfg);
+    if (!cfg.visible) return;
+    int wd = d->w[cfg.variante], ht = d->h[cfg.variante];
+
     LinoWidget w;
     memset(&w, 0, sizeof w);
-    int hay = 0;
-    for (int i = 0; i < lino_apps_total(); i++) {
-        LinoMiniApp *a = lino_app(i);
-        if (!a || strcmp(a->widget, "notas") != 0) continue;
-        app = a;
-        hay = lino_widget_cargar(a, &w);
-        if (hay && strcmp(w.tipo, "notas") != 0) hay = 0;
-        break;
-    }
-    if (!app) return;
+    int hay = lino_widget_cargar(app, &w);
+    if (hay && strcmp(w.tipo, "notas") != 0) hay = 0;
 
     lv_obj_t *c = caja_clic(p);
-    lv_obj_set_pos(c, U(52), U(526));
-    lv_obj_set_size(c, U(968), U(300));
+    lv_obj_set_pos(c, U(cfg.x), U(cfg.y));
+    lv_obj_set_size(c, U(wd), U(ht));
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(c, BLANCO, 0);
     lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
     lv_obj_set_style_border_width(c, U(2), 0);
     lv_obj_set_style_border_color(c, LINEA, 0);
     lv_obj_set_style_radius(c, U(34), 0);
-    pulsable(c, cajon_addon_cb, (void *)app);
+    pulsable(c, widget_notas_cb, (void *)app);
+    lv_obj_add_event_cb(c, widget_largo_cb, LV_EVENT_LONG_PRESSED, (void *)"notas");
 
     lv_obj_t *ic = imagen(c, &li_notes, TINTA);
     lv_image_set_scale(ic, 150);
@@ -3569,7 +4045,7 @@ static void widget_notas_crear(lv_obj_t *p) {
     texto_en(c, f_micro, "NOTAS · KINDLEPAD", U(106), U(24), GRIS_2);
     const char *titulo = hay && w.titulo[0] ? w.titulo : "KindlePad";
     lv_obj_t *t = texto_en(c, f_tarj_tit, titulo, U(106), U(48), TINTA);
-    lv_obj_set_width(t, U(968) - U(140));
+    lv_obj_set_width(t, U(wd) - U(140));
     lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(t, lv_font_get_line_height(f_tarj_tit));
 
@@ -3582,13 +4058,16 @@ static void widget_notas_crear(lv_obj_t *p) {
     for (int i = 0; i < 3; i++) {
         if (!linea[i][0] && i > 0) continue;
         lv_obj_t *l = texto_en(c, f_texto, linea[i], U(36), y, i == 0 && !hay ? GRIS : TINTA);
-        lv_obj_set_width(l, U(968) - U(72));
+        lv_obj_set_width(l, U(wd) - U(72));
         lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_height(l, lv_font_get_line_height(f_texto));
         y += U(42);
     }
     const char *pie = hay && w.pie[0] ? w.pie : "Widget de notas · KindlePad";
-    texto_en(c, f_micro, pie, U(36), U(254), GRIS_2);
+    lv_obj_t *pl = texto_en(c, f_micro, pie, U(36), U(ht) - U(46), GRIS_2);
+    lv_obj_set_width(pl, U(wd) - U(72));
+    lv_label_set_long_mode(pl, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(pl, lv_font_get_line_height(f_micro));
 }
 
 static void construir_pagina_inicio(lv_obj_t *p) {
@@ -3606,33 +4085,8 @@ static void construir_pagina_inicio(lv_obj_t *p) {
     lbl_saludo = texto_en(p, f_titulo2, saludo_hora(tmv.tm_hour), 0, U(266), GRIS);
     lv_obj_align(lbl_saludo, LV_ALIGN_TOP_RIGHT, -U(56), U(266));
 
-    /* Widget de Bible Study Hub: siempre presente en Inicio. Si no está
-       instalado, al pulsarlo se avisa sin salir de Lino. */
-    lv_obj_t *card = caja_clic(p);
-    lv_obj_set_pos(card, U(52), U(344));
-    lv_obj_set_size(card, U(968), U(146));
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(card, TINTA, 0);
-    lv_obj_set_style_bg_color(card, TINTA_2, LV_STATE_PRESSED);
-    lv_obj_set_style_radius(card, U(30), 0);
-    pulsable(card, al_abrir_biblia, NULL);
-    lv_obj_t *cc = caja(card);
-    lv_obj_set_size(cc, U(86), U(86));
-    lv_obj_set_style_bg_opa(cc, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(cc, BLANCO, 0);
-    lv_obj_set_style_radius(cc, LV_RADIUS_CIRCLE, 0);
-    lv_obj_align(cc, LV_ALIGN_LEFT_MID, U(28), 0);
-    lv_obj_t *ci = imagen(cc, &li_book, TINTA);
-    lv_image_set_scale(ci, 160);
-    lv_obj_center(ci);
-    texto_en(card, f_micro, "CONTINUAR", U(138), U(22), lv_color_hex(0xD2D2D2));
-    texto_en(card, f_tarj_tit, "Bible Study Hub", U(138), U(46), BLANCO);
-    texto_en(card, f_texto, "Lectura y estudio · RV1960", U(138), U(98), lv_color_hex(0xD6D6D6));
-    lv_obj_t *go = imagen(card, &li_arrow, BLANCO);
-    lv_image_set_scale(go, 140);
-    lv_obj_align(go, LV_ALIGN_RIGHT_MID, -U(30), 0);
-
-    /* Widget de notas del primer add-on que lo declare y tenga widget.tsv. */
+    /* Widgets configurables de Inicio: Bible Study Hub y Notas (si hay add-on). */
+    widget_biblia_crear(p);
     widget_notas_crear(p);
     /* Los accesos directos viven en el dock inferior. */
     dock_crear(p);
@@ -3641,6 +4095,156 @@ static void construir_pagina_inicio(lv_obj_t *p) {
 static void construir_pagina_agenda(lv_obj_t *p) {
     texto_en(p, f_pag_tit, "Agenda", U(52), U(92), TINTA);
     calendario_widget_crear(p);
+}
+
+/* Reconstruye una página tras cambiar la configuración de un widget. */
+static void reconstruir_pagina_widgets(int pagina) {
+    if (pagina == 1) {
+        cal_widget = NULL;
+        cal_variante = lino_calendario_variante();
+        if (paginas[1]) {
+            lv_obj_clean(paginas[1]);
+            construir_pagina_agenda(paginas[1]);
+        }
+        if (cal_editar) cal_editar_dibujar();
+    } else {
+        lbl_reloj = lbl_fecha = lbl_saludo = NULL;
+        dock_cont = NULL;
+        if (paginas[0]) {
+            lv_obj_clean(paginas[0]);
+            construir_pagina_inicio(paginas[0]);
+        }
+    }
+    kp_limpiar();
+}
+
+/* --- Organizar Inicio: quitar y restaurar los widgets de la página 0 --- */
+
+static lv_obj_t *inicio_editar;
+
+static void inicio_organizar_dibujar(void);
+
+static void inicio_editar_cerrar(void) {
+    if (!inicio_editar) return;
+    lv_obj_delete(inicio_editar);
+    inicio_editar = NULL;
+    kp_limpiar();
+}
+
+static void inicio_editar_fondo_cb(lv_event_t *e) {
+    if (lv_event_get_target(e) != inicio_editar) return;
+    inicio_editar_cerrar();
+}
+
+static void inicio_editar_listo_cb(lv_event_t *e) {
+    (void)e;
+    inicio_editar_cerrar();
+}
+
+static void inicio_organizar_redibujar_async(void *p) {
+    (void)p;
+    if (inicio_editar) inicio_organizar_dibujar();
+}
+
+static void inicio_organizar_toggle_cb(lv_event_t *e) {
+    int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    if (idx < 0 || idx >= N_WIDGETS_DEF) return;
+    const LinoWidgetDef *d = &WIDGETS[idx];
+    LinoWidgetConf c;
+    widget_conf_efectiva(d, &c);
+    c.visible = !c.visible;
+    widget_conf_guardar_efectiva(d, &c);
+    reconstruir_pagina_widgets(0);
+    /* Diferido: redibujar la hoja borra la fila pulsada. */
+    lv_async_call(inicio_organizar_redibujar_async, NULL);
+    avisar(c.visible ? "Widget restaurado en Inicio" : "Widget quitado del fondo");
+}
+
+static void inicio_organizar_dibujar(void) {
+    if (!inicio_editar) return;
+    lv_obj_clean(inicio_editar);
+    lv_obj_t *sheet = caja(inicio_editar);
+    lv_obj_set_pos(sheet, 0, U(1000));
+    lv_obj_set_size(sheet, W, H - U(1000));
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(sheet, BLANCO, 0);
+    lv_obj_set_style_border_width(sheet, U(2), 0);
+    lv_obj_set_style_border_color(sheet, LINEA, 0);
+    lv_obj_set_style_radius(sheet, U(34), 0);
+
+    lv_obj_t *han = caja(sheet);
+    lv_obj_set_pos(han, W / 2 - U(60), U(20));
+    lv_obj_set_size(han, U(120), U(8));
+    lv_obj_set_style_bg_opa(han, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(han, lv_color_hex(0xBEBEBE), 0);
+    lv_obj_set_style_radius(han, LV_RADIUS_CIRCLE, 0);
+
+    texto_en(sheet, f_tarj_tit, "Organizar Inicio", U(56), U(40), TINTA);
+    texto_en(sheet, f_micro, "MANTÉN PULSADO UN WIDGET PARA EDITARLO", U(56), U(90), GRIS_2);
+
+    int ry = U(128);
+    for (int i = 0; i < N_WIDGETS_DEF; i++) {
+        const LinoWidgetDef *d = &WIDGETS[i];
+        if (d->pagina != 0 || !widget_def_disponible(d)) continue;
+        LinoWidgetConf c;
+        widget_conf_efectiva(d, &c);
+
+        lv_obj_t *row = caja_clic(sheet);
+        lv_obj_set_pos(row, U(56), ry);
+        lv_obj_set_size(row, W - U(112), U(84));
+        lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(row, NUBE, 0);
+        lv_obj_set_style_bg_color(row, PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_border_width(row, U(2), 0);
+        lv_obj_set_style_border_color(row, LINEA, 0);
+        lv_obj_set_style_radius(row, U(24), 0);
+        pulsable(row, inicio_organizar_toggle_cb, (void *)(intptr_t)i);
+
+        texto_en(row, f_app, d->nombre, U(24), U(10), TINTA);
+        char st[128];
+        snprintf(st, sizeof st, "%s · %s (%s)",
+                 c.visible ? "En el fondo" : "Quitado del fondo",
+                 d->var_nom[c.variante], d->var_dim[c.variante]);
+        texto_en(row, f_micro, st, U(24), U(46), GRIS_2);
+
+        /* Aspecto de botón; el toque lo captura la fila completa. */
+        lv_obj_t *bt = caja(row);
+        lv_obj_set_size(bt, U(190), U(56));
+        lv_obj_align(bt, LV_ALIGN_RIGHT_MID, -U(14), 0);
+        lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(bt, c.visible ? BLANCO : TINTA, 0);
+        lv_obj_set_style_border_width(bt, U(2), 0);
+        lv_obj_set_style_border_color(bt, c.visible ? LINEA : TINTA, 0);
+        lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
+        lv_obj_t *bl = texto(bt, f_app, c.visible ? "Quitar" : "Restaurar");
+        lv_obj_set_style_text_color(bl, c.visible ? TINTA : BLANCO, 0);
+        lv_obj_center(bl);
+
+        ry += U(96);
+    }
+
+    texto_en(sheet, f_texto, "Los cambios se guardan al instante.", U(56), U(332), GRIS_2);
+
+    lv_obj_t *ok = caja_clic(sheet);
+    lv_obj_set_pos(ok, U(780), U(354));
+    lv_obj_set_size(ok, U(236), U(64));
+    lv_obj_set_style_bg_opa(ok, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ok, TINTA, 0);
+    lv_obj_set_style_radius(ok, LV_RADIUS_CIRCLE, 0);
+    pulsable(ok, inicio_editar_listo_cb, NULL);
+    lv_obj_t *ol = texto(ok, f_app, "Listo");
+    lv_obj_set_style_text_color(ol, BLANCO, 0);
+    lv_obj_center(ol);
+    kp_limpiar();
+}
+
+static void inicio_organizar_abrir(void) {
+    if (inicio_editar || wm) return;
+    inicio_editar = caja_clic(lv_layer_top());
+    lv_obj_set_size(inicio_editar, W, H);
+    lv_obj_set_style_bg_opa(inicio_editar, LV_OPA_TRANSP, 0);
+    lv_obj_add_event_cb(inicio_editar, inicio_editar_fondo_cb, LV_EVENT_CLICKED, NULL);
+    inicio_organizar_dibujar();
 }
 
 /* ------------------------------------------------------------------ */
@@ -3815,8 +4419,9 @@ static void pintar_paginas(void) {
         lv_obj_set_pos(puntos[i], W / 2 + (i == 0 ? -U(18) : U(10)), py);
         lv_obj_set_style_bg_color(puntos[i], i == pagina_actual ? TINTA : GRIS_2, 0);
     }
-    /* Inicio queda limpio de textos en el pie; Organizar/ayuda/versión
-       siguen disponibles en Agenda para redimensionar su widget. */
+    /* La ayuda y la versión solo se ven en Agenda; Organizar está en las dos
+       páginas: en Inicio va junto a los puntos (encima de la zona vacía del
+       dock) para quitar o restaurar widgets, y en Agenda en el pie. */
     if (lbl_ayuda_pagina) {
         if (inicio) {
             lv_obj_add_flag(lbl_ayuda_pagina, LV_OBJ_FLAG_HIDDEN);
@@ -3826,8 +4431,8 @@ static void pintar_paginas(void) {
         }
     }
     if (btn_organizar) {
-        if (inicio) lv_obj_add_flag(btn_organizar, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_remove_flag(btn_organizar, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(btn_organizar, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_align(btn_organizar, LV_ALIGN_TOP_RIGHT, -U(48), inicio ? U(1142) : U(1316));
     }
     if (lbl_version_lino) {
         if (inicio) lv_obj_add_flag(lbl_version_lino, LV_OBJ_FLAG_HIDDEN);
@@ -3893,6 +4498,11 @@ static void construir_inicio(void) {
     dock_menu_indice = -1;
     dock_menu_modo = 0;
     dock_largo_tick = 0;
+    wm = NULL;
+    wm_id[0] = 0;
+    wm_modo = 0;
+    wm_largo_tick = 0;
+    inicio_editar = NULL;
     pagina_actual = 0;
 
     raiz = caja(lv_screen_active());
@@ -3912,6 +4522,8 @@ static void construir_inicio(void) {
         lv_obj_add_event_cb(paginas[i], gesto_pagina_cb, LV_EVENT_PRESSED, &gesto_pagina);
         lv_obj_add_event_cb(paginas[i], gesto_pagina_cb, LV_EVENT_PRESSING, &gesto_pagina);
         lv_obj_add_event_cb(paginas[i], gesto_pagina_cb, LV_EVENT_RELEASED, &gesto_pagina);
+        lv_obj_add_event_cb(paginas[i], pagina_largo_cb, LV_EVENT_LONG_PRESSED,
+                            (void *)(intptr_t)i);
     }
     construir_pagina_inicio(paginas[0]);
     construir_pagina_agenda(paginas[1]);

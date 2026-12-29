@@ -1,11 +1,10 @@
 # Lino — documentación de traspaso para agentes y desarrolladores
 
 > Carpeta: `lino/docs/traspaso/`
-> Estado documentado: **Lino 0.7** (`#define LINO_VERSION "0.7"` en `lino.h`), contrato de
-> add-ons **api = 1**. Fecha de revisión: 28 de diciembre de 2026.
-> El árbol de trabajo tiene cambios sin confirmar en `lino.c`, `lino.h`, `README.md`,
-> `lino_iconos.py`, `sdk/include/lino_ui.h`, `sdk/runtime/lino_ui.c` y los SVG nuevos
-> `iconos/ui/red.svg` y `iconos/ui/ssh.svg`. Revísalos antes de publicar.
+> Estado documentado: **Lino 0.8** (`#define LINO_VERSION "0.8"` en `lino.h`), contrato de
+> add-ons **api = 1**. Fecha de revisión: 29 de diciembre de 2026.
+> La versión 0.8 añade el menú de toque largo de los widgets (eliminar, mover, cambiar
+> tamaño), `config/inicio.tsv` en formato v2 y Organizar en Inicio.
 
 Estos documentos describen **cómo funciona Lino de forma técnica**: su arquitectura, su
 interfaz, su generación (compilación, iconos, fondos), sus menús y navegación, sus datos,
@@ -32,7 +31,7 @@ carpeta y el código.
 | `main.c` | Bucle de ejecución en el Kindle: pantalla, táctil, botones, powerd, selección de código de salida |
 | `kindle_pantalla.c/.h` | Driver de tinta (framebuffer L8 + EPDC) y refrescos |
 | `lino.c/.h` | Toda la interfaz dibujada con LVGL: Inicio, Agenda, cajón, panel, ajustes, calendario, fondos, red y actualización; API pública de Lino |
-| `lino_datos.c/.h` | Persistencia TSV: eventos, variante del widget, accesos del dock, fondos elegidos |
+| `lino_datos.c/.h` | Persistencia TSV: eventos, configuración de widgets (`inicio.tsv` v2), accesos del dock, fondos elegidos |
 | `lino_lanzadores.c/.h` | Carga del manifiesto de lanzadores de Documentos y sus iconos A8 |
 | `lino_lanzadores.py` | Escáner de `/mnt/us/documents/*.sh` → manifiesto, iconos y lanzadores propios |
 | `lino_apps.c/.h` | Carga del manifiesto de add-ons, iconos y lectura del widget de notas |
