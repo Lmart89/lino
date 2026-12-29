@@ -789,6 +789,9 @@ static void ssh_firewall_cerrar(int puerto) {
 static void ssh_detener(void) {
     int pids[32], puerto = 0;
     int n = ssh_escanear(pids, 32, &puerto, NULL, NULL, 0);
+    /* Guardar el puerto donde escuchaba antes de los escaneos siguientes:
+       el último escaneo lo pone a 0 cuando ya no queda ningún dropbear. */
+    int puerto_activo = puerto;
     ssh_reg("detener: %d dropbear", n);
     for (int i = 0; i < n && i < 32; i++)
         if (pids[i] > 1) kill(pids[i], SIGTERM);
@@ -804,7 +807,8 @@ static void ssh_detener(void) {
        escuchaba un dropbear ajeno a la configuración (p. ej. 2222 si la
        configuración ya es 2223), para no dejar reglas huérfanas. */
     ssh_firewall_cerrar(ssh_puerto_cfg);
-    if (puerto > 0 && puerto != ssh_puerto_cfg) ssh_firewall_cerrar(puerto);
+    if (puerto_activo > 0 && puerto_activo != ssh_puerto_cfg)
+        ssh_firewall_cerrar(puerto_activo);
     unlink(SSH_PID);
 }
 

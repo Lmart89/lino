@@ -164,14 +164,16 @@ los escáneres los convierten a A8.
 - Add-ons fases 0–5: contrato, escáner, registro, lanzamiento y retorno, SDK gráfico,
   Archivos, Calculadora, KindlePad 0.4 (acciones, widget de notas), cuarentena.
 - Salida limpia a la biblioteca (copia previa del framebuffer + espera GC16).
-- Ajustes de red con IP en vivo y servidor SSH autónomo (código reciente; revisar
-  verificación en PW3).
+- Ajustes de red con IP en vivo y servidor SSH autónomo personalizable (puerto, `-n`,
+  `-D`, autostart y cortafuegos); backend validado en el PW3 el 29 de diciembre de 2026
+  (ver README). Falta tocar los diálogos en la pantalla del Kindle.
 - Actualizar Lino desde GitHub: flujo probado con servidor local que imita a GitHub; el
   repositorio aún no tenía releases publicadas en la última verificación.
 
 ### Pendiente / ideas abiertas
 - **Validar en PW3** reposo/despertar real, screensaver con imagen, Wi-Fi real desde el
-  panel, brillo 0 y 24, Ajustes de red y SSH real, y la página Actualizar Lino + reinicio 43.
+  panel, brillo 0 y 24, los diálogos táctiles de Ajustes de red, y la página Actualizar
+  Lino + reinicio 43.
 - **PW4/K4:** la cruceta existe en `main.c` pero no está validada; K4 no tiene táctil.
   Arranque seguro que sustituya a la biblioteca de Amazon (hoy no hay gancho de inicio).
 - **Add-ons:** interruptor UI para `.disabled`, widgets genéricos, reordenar widgets,

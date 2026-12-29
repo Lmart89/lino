@@ -240,7 +240,7 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.7**: 1.053.008 bytes, md5 `fe3c605a6fe9337cdd6cc9efd1ba770b`.
+Build actual **Lino 0.7**: 1.053.008 bytes, md5 `48959748712ffdcc21fcef2a42759424`.
 
 **Verificado en el PW3 el 28 de diciembre de 2026:** el diseño 0.7 (Inicio con tipografía
 Inter Bold más grande y bordes oscuros) se ve correctamente en el dispositivo, y el servidor
@@ -254,9 +254,31 @@ SSH en Ajustes de red muestra las siete filas y la tarjeta de clave pública; en
 se cambió el puerto a 2223 y se aplicó, «Sin comprobación de contraseña» pasó a
 «Desactivada (peligro)», «Iniciar SSH con Lino» pasó a «No», y «Archivo de claves» abre su
 diálogo, rechaza rutas que no terminan en `/authorized_keys` y acepta una ruta propia
-(`/mnt/us/.ssh/authorized_keys`). **Pendiente de probar en el PW3** el cambio real de puerto
-(reglas de `iptables` y `-p`), `-n` y `-D` en el dropbear lanzado, la persistencia en
-`config/red.tsv` y el reinicio automático al cambiar estas opciones.
+(`/mnt/us/.ssh/authorized_keys`).
+
+**Verificado en el PW3 el 29 de diciembre de 2026 (builds `fe3c605a…` y final
+`48959748…`):** con la configuración en `/mnt/us/lino/config/red.tsv` aplicada por Lino al
+arrancar y sesiones SSH sobre el dropbear de Lino:
+
+- Puerto 2223 + `-n` + ruta propia `/mnt/us/.ssh/authorized_keys`: Lino detectó el dropbear
+  anterior en 2222, lo detuvo, cerró las reglas de 2222, abrió las de 2223 y lanzó
+  `./dropbear -E -R -p 2223 -P /tmp/lino_dropbear.pid -n -D /mnt/us/.ssh`; se entró por el
+  puerto 2223 con la clave de esa carpeta nueva. `iptables -S` quedó con una sola regla
+  INPUT `--dport 2223` y una OUTPUT `--sport 2223`.
+- Matar el dropbear que escuchaba en 2223: Lino lo relanzó en ~1–2 s con los mismos
+  argumentos (`-n -D /mnt/us/.ssh`) y sin duplicar reglas de cortafuegos.
+- «Iniciar SSH con Lino» apagado (`ssh_auto 0`): al arrancar Lino con `deseo=0` no lanzó
+  ningún dropbear nuevo; al restaurar `ssh_auto 1` y puerto 2222 volvió a lanzar
+  `./dropbear -E -R -p 2222` sin `-n` ni `-D` y con solo las reglas de 2222.
+- El primer arranque con el build `fe3c605a…` dejó las reglas viejas de 2222 al cambiar de
+  puerto; se corrigió en `ssh_detener()` (guardar el puerto detectado antes de reescanear) y
+  el build `48959748…` cerró 2222 y 2223 correctamente en las dos transiciones.
+- El framebuffer del PW3 tras los reinicios muestra la pantalla de Inicio de Lino; quedó
+  restaurado a puerto 2222, sin contraseña desactivada, sin clave propia y autostart activado.
+
+Pendiente en el PW3: tocar físicamente los diálogos de Puerto SSH y Archivo de claves (su
+lógica y su UI están probadas en el arnés de escritorio) y la persistencia tras un reinicio
+del Kindle.
 
 **Probado en el PC el 27 de diciembre de 2026 (sin PW3):** `lino_actualizar.py buscar`
 contra GitHub real responde «Todavía no hay versiones publicadas en GitHub» (el repositorio aún
