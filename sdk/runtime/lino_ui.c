@@ -6,7 +6,7 @@
 #include "lino_ui.h"
 
 typedef struct { void *d; size_t n; } TtfMem;
-static TtfMem ttf_regular, ttf_semibold, ttf_bold;
+static TtfMem ttf_bold;
 static int w_app, h_app;
 
 const lv_font_t *lino_f_titulo, *lino_f_cuerpo, *lino_f_app, *lino_f_texto;
@@ -48,17 +48,16 @@ static const lv_font_t *letra(TtfMem *t, int px) {
 void lino_ui_iniciar(int ancho, int alto) {
     w_app = ancho;
     h_app = alto;
-    cargar_ttf(&ttf_regular, "Inter-Regular.ttf");
-    cargar_ttf(&ttf_semibold, "Inter-SemiBold.ttf");
     cargar_ttf(&ttf_bold, "Inter-Bold.ttf");
-    lino_f_micro = letra(&ttf_semibold, lino_ui_u(20));
-    lino_f_texto = letra(&ttf_regular, lino_ui_u(22));
-    lino_f_app = letra(&ttf_semibold, lino_ui_u(24));
-    lino_f_cuerpo = letra(&ttf_regular, lino_ui_u(27));
-    lino_f_boton = letra(&ttf_semibold, lino_ui_u(38));
-    lino_f_titulo = letra(&ttf_semibold, lino_ui_u(44));
-    lino_f_grande = letra(&ttf_bold, lino_ui_u(68));
-    lino_f_display = letra(&ttf_bold, lino_ui_u(92));
+    /* Toda la interfaz usa Inter Bold, dos puntos por encima del tamaño previo. */
+    lino_f_micro = letra(&ttf_bold, lino_ui_u(22));
+    lino_f_texto = letra(&ttf_bold, lino_ui_u(24));
+    lino_f_app = letra(&ttf_bold, lino_ui_u(26));
+    lino_f_cuerpo = letra(&ttf_bold, lino_ui_u(29));
+    lino_f_boton = letra(&ttf_bold, lino_ui_u(40));
+    lino_f_titulo = letra(&ttf_bold, lino_ui_u(46));
+    lino_f_grande = letra(&ttf_bold, lino_ui_u(70));
+    lino_f_display = letra(&ttf_bold, lino_ui_u(94));
 }
 
 lv_obj_t *lino_ui_caja(lv_obj_t *padre) {
@@ -109,6 +108,8 @@ lv_obj_t *lino_ui_boton_f(lv_obj_t *padre, const char *txt, int x, int y, int w,
     } else {
         lv_obj_set_style_bg_color(c, LINO_NUBE, 0);
         lv_obj_set_style_bg_color(c, LINO_PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_border_width(c, lino_ui_u(2), 0);
+        lv_obj_set_style_border_color(c, LINO_LINEA, 0);
     }
     if (cb) lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, dato);
     lv_obj_t *l = lino_ui_texto(c, fuente, txt,

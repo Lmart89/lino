@@ -3,15 +3,16 @@
 
 #include "lvgl.h"
 
-/* Paleta monocroma y medidas del tema de Lino para add-ons. */
+/* Paleta monocroma y medidas del tema de Lino para add-ons: fondos casi
+   blancos y bordes con líneas oscuras para que todo quede bien delimitado. */
 #define LINO_TINTA   lv_color_hex(0x111111)
-#define LINO_TINTA_2 lv_color_hex(0x333333)
+#define LINO_TINTA_2 lv_color_hex(0x2B2B2B)
 #define LINO_BLANCO  lv_color_white()
-#define LINO_GRIS    lv_color_hex(0x5E5E5E)
-#define LINO_GRIS_2  lv_color_hex(0x8A8A8A)
-#define LINO_LINEA   lv_color_hex(0xDADADA)
-#define LINO_NUBE    lv_color_hex(0xF1F1F1)
-#define LINO_PULSO   lv_color_hex(0xE6E6E6)
+#define LINO_GRIS    lv_color_hex(0x3C3C3C)
+#define LINO_GRIS_2  lv_color_hex(0x555555)
+#define LINO_LINEA   lv_color_hex(0x4D4D4D)
+#define LINO_NUBE    lv_color_hex(0xFAFAFA)
+#define LINO_PULSO   lv_color_hex(0xEAEAEA)
 
 /* Escala las medidas del diseño 1072×1448 como en Lino. */
 int lino_ui_u(int v);
@@ -39,9 +40,9 @@ lv_obj_t *lino_ui_texto_en(lv_obj_t *padre, const lv_font_t *fuente, const char 
                            int x, int y, lv_color_t color);
 
 enum {
-    LINO_BOTON_CLARO = 0,   /* azulejo gris claro, tinta oscura */
+    LINO_BOTON_CLARO = 0,   /* fondo casi blanco con borde oscuro, tinta oscura */
     LINO_BOTON_OSCURO = 1,  /* azulejo negro, texto blanco */
-    LINO_BOTON_BORDE = 2    /* blanco con borde gris */
+    LINO_BOTON_BORDE = 2    /* blanco con borde oscuro */
 };
 
 /* Botón redondeado con etiqueta centrada. cb recibe dato como user_data. */

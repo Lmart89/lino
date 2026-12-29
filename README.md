@@ -6,7 +6,7 @@ experiencia de tableta, con reloj, accesos directos, panel deslizable de notific
 ajustes rápidos.
 
 > **Nombre inicial:** Lino es el nombre provisional del proyecto hasta que se decida uno
-> definitivo. Estado actual: **prototipo 0.4**, funcionando en un Kindle PW3.
+> definitivo. Estado actual: **0.7**, funcionando en un Kindle PW3.
 
 ![Inicio de Lino en un Kindle PW3](docs/capturas/01_inicio.png)
 
@@ -88,7 +88,26 @@ ajustes rápidos.
   - Engranaje para Ajustes y botón **Cerrar**.
 - **Notificaciones locales:** se leen de `/mnt/us/lino/data/notificaciones.tsv`
   (`hora<TAB>título<TAB>texto`, una por línea). Si no existe, Lino muestra una bienvenida.
-- **Ajustes y Acerca de Lino.**
+- **Ajustes, Acerca de Lino y ajustes de red.** Los Ajustes incluyen ahora
+  **Ajustes de red**: Wi-Fi activar/desactivar, dirección IP asignada a `wlan0`
+  (en vivo) y el **servidor SSH autónomo**: Lino arranca al inicio su propio
+  dropbear (`/mnt/us/koreader/dropbear`, puerto 2222, claves en
+  `/mnt/us/koreader/settings/SSH/authorized_keys`), lo vigila cada 3 s y lo
+  relanza solo si deja de escuchar; la fila «Servidor SSH» lo activa o lo
+  detiene al tocarla. El servidor es personalizable desde **Ajustes de red**:
+  puerto TCP (1-65535, con su hueco en el cortafuegos), «Iniciar SSH con
+  Lino» (arranque automático), «Sin comprobación de contraseña» (opción `-n` de
+  dropbear: desactiva la comprobación de contraseña; es peligroso) y «Archivo de claves»
+  (ruta completa de `authorized_keys`, que se pasa a dropbear con `-D`; vacío
+  = ruta automática). Las opciones se guardan en `config/red.tsv` (`ssh`,
+  `ssh_auto`, `ssh_puerto`, `ssh_sin_contrasena`, `ssh_clave`). Los intentos
+  y resultados quedan en `logs/ssh.log`. Al arrancar, si el dropbear que escucha no
+  usa la configuración actual (puerto, `-n` o carpeta de claves), Lino lo reinicia.
+  Así el acceso SSH por red se gestiona desde Lino sin depender de abrir otra app.
+- **Diseño 0.7 (Lino y add-ons):** fondos casi blancos (`NUBE`/`PULSO` claros) en lugar de
+  grises, bordes de tarjetas, botones, filas y azulejos delimitados con líneas oscuras
+  (`LINEA`), y tipografía **Inter Bold** dos puntos más grande que antes en toda la interfaz
+  (Lino y el tema del SDK que usan Archivos, Calculadora, KindlePad, Pong y Galaga).
 - **Actualizar Lino desde GitHub:** en **Ajustes → Actualizar Lino** se busca la última versión
   publicada en `github.com/Lmart89/lino`, se descarga `lino.tar.gz` y se instalan el binario,
   `lino.sh`, los escáneres y las fuentes. Luego se reinicia Lino sin devolver la pantalla a
@@ -202,7 +221,9 @@ Amazon.
   se vuelve a pausar la interfaz de Amazon antes de relanzar Lino.
 
 La explicación detallada, las pruebas realizadas y los límites conocidos están en
-[`docs/LINO.md`](docs/LINO.md).
+[`docs/LINO.md`](docs/LINO.md). Para retomar el desarrollo con otras herramientas o agentes de
+código hay una carpeta de traspaso técnica en [`docs/traspaso/`](docs/traspaso/README.md)
+(arquitectura, interfaz, menús, generación, datos, add-ons y continuidad).
 
 ## Hacia una tableta Lino (v2)
 
@@ -218,7 +239,14 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.4**: 1.021.264 bytes, md5 `26fec0547acbc0fa302edf32c67c1c42`.
+Build actual **Lino 0.7**: 1.051.520 bytes, md5 `7c0216bb64a04b9463b8a8fab68c06f8`.
+
+**Verificado en el PW3 el 28 de diciembre de 2026:** el diseño 0.7 (Inicio con tipografía
+Inter Bold más grande y bordes oscuros) se ve correctamente en el dispositivo, y el servidor
+SSH autónomo se probó matando el dropbear que escuchaba en el puerto 2222: Lino lo detectó y
+lanzó su propio dropbear (`/tmp/lino_dropbear.pid`) en ~1,1 s sin intervención externa. Pista:
+en el FUSE de `/mnt/us`, `access(X_OK)` devuelve `EACCES` aunque el archivo sea 0777; por eso
+la gestión de SSH comprueba los bits de modo con `stat()`.
 
 **Probado en el PC el 27 de diciembre de 2026 (sin PW3):** `lino_actualizar.py buscar`
 contra GitHub real responde «Todavía no hay versiones publicadas en GitHub» (el repositorio aún

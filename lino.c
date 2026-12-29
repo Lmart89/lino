@@ -5,10 +5,22 @@
    notificaciones y ajustes rápidos, ajustes y pantalla de reposo). */
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdarg.h>
+#include <errno.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#ifndef _WIN32
+#include <ifaddrs.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <dirent.h>
+#include <signal.h>
+#include <fcntl.h>
+#endif
 
 #include "lvgl.h"
 #include "lino.h"
@@ -22,13 +34,13 @@
 
 #define TINTA       lv_color_hex(0x111111)
 #define BLANCO      lv_color_white()
-#define TINTA_2     lv_color_hex(0x333333)
-#define GRIS        lv_color_hex(0x5E5E5E)
-#define GRIS_2      lv_color_hex(0x8A8A8A)
-#define LINEA       lv_color_hex(0xDADADA)
-#define NUBE        lv_color_hex(0xF1F1F1)
-#define NUBE_2      lv_color_hex(0xF7F7F7)
-#define PULSO       lv_color_hex(0xE6E6E6)
+#define TINTA_2     lv_color_hex(0x2B2B2B)
+#define GRIS        lv_color_hex(0x3C3C3C)
+#define GRIS_2      lv_color_hex(0x555555)
+#define LINEA       lv_color_hex(0x4D4D4D)
+#define NUBE        lv_color_hex(0xFAFAFA)
+#define NUBE_2      lv_color_hex(0xFDFDFD)
+#define PULSO       lv_color_hex(0xEAEAEA)
 #define RUTA_LANZAR "/tmp/lino_lanzar"
 #define RUTA_DIR_NOTIS "/mnt/us/lino/data"
 
@@ -45,7 +57,7 @@ static void fondo_actualizar_raiz(void);
 /* ------------------------------------------------------------------ */
 
 typedef struct { void *d; size_t n; } TtfMem;
-static TtfMem ttf_regular, ttf_semibold, ttf_bold;
+static TtfMem ttf_bold;
 
 static const lv_font_t *f_micro, *f_texto, *f_app, *f_peq, *f_titulo2;
 static const lv_font_t *f_tile, *f_cuerpo, *f_fila, *f_fecha, *f_tarj_tit;
@@ -72,23 +84,30 @@ static const lv_font_t *letra(TtfMem *t, int px) {
 }
 
 static void cargar_fuentes(void) {
-    cargar_ttf(&ttf_regular, "Inter-Regular.ttf");
-    cargar_ttf(&ttf_semibold, "Inter-SemiBold.ttf");
     cargar_ttf(&ttf_bold, "Inter-Bold.ttf");
-    f_micro = letra(&ttf_semibold, U(20));
-    f_texto = letra(&ttf_regular, U(22));
-    f_app = letra(&ttf_semibold, U(24));
-    f_peq = letra(&ttf_semibold, U(26));
-    f_titulo2 = letra(&ttf_semibold, U(28));
+    /* Toda la interfaz usa Inter Bold, dos puntos por encima del tamaño previo. */
+    f_micro = letra(&ttf_bold, U(22));
+    f_texto = letra(&ttf_bold, U(24));
+    f_app = letra(&ttf_bold, U(26));
+    f_peq = letra(&ttf_bold, U(28));
+    f_titulo2 = letra(&ttf_bold, U(30));
     f_tile = f_titulo2;
-    f_cuerpo = letra(&ttf_regular, U(27));
-    f_fila = letra(&ttf_semibold, U(30));
-    f_fecha = letra(&ttf_regular, U(31));
-    f_tarj_tit = letra(&ttf_semibold, U(34));
-    f_pag_tit = letra(&ttf_semibold, U(44));
-    f_panel_hora = letra(&ttf_semibold, U(46));
-    f_grande = letra(&ttf_bold, U(68));
-    f_reloj = letra(&ttf_bold, U(130));
+    f_cuerpo = letra(&ttf_bold, U(29));
+    f_fila = letra(&ttf_bold, U(32));
+    f_fecha = letra(&ttf_bold, U(33));
+    f_tarj_tit = letra(&ttf_bold, U(36));
+    f_pag_tit = letra(&ttf_bold, U(46));
+    f_panel_hora = letra(&ttf_bold, U(48));
+    f_grande = letra(&ttf_bold, U(70));
+    f_reloj = letra(&ttf_bold, U(132));
+}
+
+/* El teclado necesita un respaldo (Montserrat 28) para los glifos especiales
+   (⇧ ⌫ ↵) que no están en Inter-Bold. Sólo se toca el respaldo si la fuente es
+   un TTF real cargado en memoria: si Inter-Bold.ttf no se encontró, las f_* son
+   la fuente const interna y escribir en ella reventaría (violación de acceso). */
+static void teclado_fallback(lv_font_t *f) {
+    if (ttf_bold.d && !f->fallback) f->fallback = &lv_font_montserrat_28;
 }
 
 /* ------------------------------------------------------------------ */
@@ -342,6 +361,11 @@ static lv_obj_t *barra_hora, *barra_badge, *barra_badge_txt;
 static lv_obj_t *aj_wifi_val, *aj_brillo_val;
 static lv_obj_t *pagina;
 static int pagina_tipo;
+/* Etiquetas de Ajustes de red; el temporizador de 20 s las mantiene vivas
+   mientras la página está abierta (se limpian al crear/cerrar cualquier
+   página, como aj_wifi_val). */
+static lv_obj_t *red_wifi_val, *red_ip_val, *red_ssh_val, *red_clave_val;
+static lv_obj_t *red_puerto_val, *red_auto_val, *red_pass_val, *red_clave_modo_val;
 
 /* Actualizar Lino desde GitHub (página y estado de la descarga) */
 static lv_obj_t *act_msg, *act_btn, *act_btn_lbl, *act_btn2, *act_btn2_lbl;
@@ -448,6 +472,669 @@ static void al_wifi(lv_event_t *e) {
     panel_actualizar();
 }
 
+/* ------------------------------------------------------------------ */
+/* Ajustes de red: IP de wlan0 y servidor SSH autónomo (dropbear)      */
+/* ------------------------------------------------------------------ */
+
+/* Lino gestiona su propio servidor SSH con el dropbear de KOReader (el
+   único disponible en el PW3): lo arranca al iniciar Lino si está
+   habilitado, lo vigila y lo relanza si deja de escuchar, y lo detiene o
+   arranca al tocar la fila en Ajustes de red. El deseo se guarda en
+   config/red.tsv para sobrevivir reinicios. */
+#define RUTA_RED_CFG "/mnt/us/lino/config/red.tsv"
+#define SSH_PUERTO   2222
+#define SSH_PID      "/tmp/lino_dropbear.pid"
+#define SSH_LOG      "/mnt/us/lino/logs/ssh.log"
+
+/* Personalización al estilo del plugin SSH de KOReader: activar/detener el
+   servidor, puerto (con su hueco en el cortafuegos), desactivar la
+   comprobación de contraseña (-n) e iniciar SSH con Lino. La clave pública se
+   muestra en su tarjeta. */
+static int ssh_activo = 0;          /* hay un dropbear escuchando de verdad */
+static int ssh_puerto = 0;          /* puerto real del dropbear activo */
+static int ssh_deseo = 1;           /* Lino mantiene SSH ahora (esta sesión) */
+static int ssh_habilitado = 1;      /* «Servidor SSH» persistido */
+static int ssh_auto = 1;            /* «Iniciar SSH con Lino» (autostart) */
+static int ssh_puerto_cfg = SSH_PUERTO;  /* puerto configurado */
+static int ssh_sin_contrasena = 0;  /* -n: desactiva la comprobación de contraseña */
+static int ssh_activo_n = 0;        /* el dropbear activo usa -n */
+static char ssh_dir_claves[192] = ""; /* carpeta -D del dropbear activo (vacío = ninguna) */
+static uint32_t ssh_ultimo_fallo = 0;
+static char ssh_clave[192] = "";
+static char ssh_clave_cfg[192] = "";  /* ruta propia de authorized_keys (vacío = automática) */
+
+/* Registro propio de la gestión de SSH (se añade a logs/ssh.log, que es
+   también donde dropbear escribe su salida). */
+static void ssh_reg(const char *fmt, ...) {
+#ifndef _WIN32
+    FILE *f = fopen(SSH_LOG, "a");
+    if (!f) return;
+    fprintf(f, "[%ld] ", (long)time(NULL));
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    fclose(f);
+#else
+    (void)fmt;
+#endif
+}
+
+/* IPv4 de wlan0 con getifaddrs (sin subprocesses). */
+static void red_ip_leer(char *b, size_t n) {
+    snprintf(b, n, "Sin conexión");
+#ifdef _WIN32
+    return;
+#else
+    struct ifaddrs *lista, *a;
+    if (getifaddrs(&lista) < 0) return;
+    for (a = lista; a; a = a->ifa_next) {
+        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET) continue;
+        if (strcmp(a->ifa_name, "wlan0") != 0) continue;
+        inet_ntop(AF_INET, &((struct sockaddr_in *)a->ifa_addr)->sin_addr, b, n);
+        break;
+    }
+    freeifaddrs(lista);
+#endif
+}
+
+/* Rutas conocidas de la clave pública en el Kindle, en orden de preferencia:
+   la de KOReader (settings/SSH), la de JobMan (/mnt/us/.ssh) y la de root. */
+static void ssh_clave_por_defecto(void) {
+    static const char *candidatas[] = {
+        "/mnt/us/koreader/settings/SSH/authorized_keys",
+        "/mnt/us/.ssh/authorized_keys",
+        "/root/.ssh/authorized_keys",
+    };
+    struct stat st;
+    if (ssh_clave_cfg[0]) {
+        snprintf(ssh_clave, sizeof ssh_clave, "%s", ssh_clave_cfg);
+        return;
+    }
+    ssh_clave[0] = 0;
+    for (unsigned i = 0; i < sizeof candidatas / sizeof *candidatas; i++) {
+        /* stat en vez de access(F_OK): en el FUSE de /mnt/us, access() puede fallar */
+        if (stat(candidatas[i], &st) == 0) {
+            snprintf(ssh_clave, sizeof ssh_clave, "%s", candidatas[i]);
+            return;
+        }
+    }
+    snprintf(ssh_clave, sizeof ssh_clave, "%s", candidatas[0]);
+}
+
+/* Lee y guarda la configuración del servidor SSH en config/red.tsv.
+   Sin archivo: activo, arranca con Lino, puerto 2222 y contraseña normal
+   (comportamiento autónomo por defecto). */
+static void ssh_config_leer(void) {
+    ssh_habilitado = 1;
+    ssh_auto = 1;
+    ssh_puerto_cfg = SSH_PUERTO;
+    ssh_sin_contrasena = 0;
+    ssh_clave_cfg[0] = 0;
+#ifndef _WIN32
+    FILE *f = fopen(RUTA_RED_CFG, "r");
+    if (f) {
+        char linea[128];
+        while (fgets(linea, sizeof linea, f)) {
+            linea[strcspn(linea, "\r\n")] = 0;
+            char *tab = strchr(linea, '\t');
+            if (!tab) continue;
+            *tab++ = 0;
+            if (!strcmp(linea, "ssh")) ssh_habilitado = atoi(tab) ? 1 : 0;
+            else if (!strcmp(linea, "ssh_auto")) ssh_auto = atoi(tab) ? 1 : 0;
+            else if (!strcmp(linea, "ssh_puerto")) {
+                int p = atoi(tab);
+                if (p >= 1 && p <= 65535) ssh_puerto_cfg = p;
+            } else if (!strcmp(linea, "ssh_sin_contrasena")) ssh_sin_contrasena = atoi(tab) ? 1 : 0;
+            else if (!strcmp(linea, "ssh_clave") && tab[0] == '/') {
+                snprintf(ssh_clave_cfg, sizeof ssh_clave_cfg, "%.*s",
+                         (int)sizeof ssh_clave_cfg - 1, tab);
+            }
+        }
+        fclose(f);
+    }
+    /* «Iniciar SSH con Lino» decide si el servidor arranca al abrir Lino. */
+    ssh_deseo = (ssh_auto && ssh_habilitado) ? 1 : 0;
+    ssh_reg("config: habilitado=%d auto=%d puerto=%d sin_contrasena=%d clave=%s -> deseo=%d",
+            ssh_habilitado, ssh_auto, ssh_puerto_cfg, ssh_sin_contrasena,
+            ssh_clave_cfg[0] ? ssh_clave_cfg : "auto", ssh_deseo);
+#endif
+}
+
+static void ssh_config_guardar(void) {
+#ifndef _WIN32
+    mkdir("/mnt/us/lino/config", 0755);
+    /* Escritura atómica: archivo temporal y rename. */
+    char tmp[256];
+    snprintf(tmp, sizeof tmp, "%s.tmp", RUTA_RED_CFG);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    fprintf(f, "ssh\t%d\nssh_auto\t%d\nssh_puerto\t%d\nssh_sin_contrasena\t%d\n",
+            ssh_habilitado, ssh_auto, ssh_puerto_cfg, ssh_sin_contrasena);
+    if (ssh_clave_cfg[0]) fprintf(f, "ssh_clave\t%s\n", ssh_clave_cfg);
+    if (fclose(f) != 0) { unlink(tmp); return; }
+    if (rename(tmp, RUTA_RED_CFG) != 0) unlink(tmp);
+#endif
+}
+
+/* ¿Hay un socket TCP escuchando en el puerto? Se lee /proc/net/tcp sin
+   lanzar subprocesos, así se puede comprobar desde el temporizador. */
+static int ssh_puerto_abierto(int puerto) {
+#ifdef _WIN32
+    (void)puerto;
+    return 0;
+#else
+    static const char *tablas[] = { "/proc/net/tcp", "/proc/net/tcp6" };
+    int abierto = 0;
+    for (int t = 0; t < 2 && !abierto; t++) {
+        FILE *f = fopen(tablas[t], "r");
+        if (!f) continue;
+        char linea[256];
+        if (!fgets(linea, sizeof linea, f)) { fclose(f); continue; }
+        while (fgets(linea, sizeof linea, f)) {
+            char local[128];
+            unsigned estado = 0;
+            if (sscanf(linea, " %*s %127s %*s %x", local, &estado) != 2) continue;
+            if (estado != 0x0A) continue;   /* 0A = LISTEN */
+            char *dp = strrchr(local, ':');
+            if (dp && (int)strtol(dp + 1, NULL, 16) == puerto) { abierto = 1; break; }
+        }
+        fclose(f);
+    }
+    return abierto;
+#endif
+}
+
+#ifndef _WIN32
+/* Recorre /proc, anota los PID de dropbear/dropbearmulti y lee de su línea
+   de órdenes el puerto (-p), la opción -n y la carpeta de claves (-D).
+   Si hay varios, prefiere el que escucha en el puerto configurado. */
+static int ssh_escanear(int *pids, int max_pids, int *puerto, int *con_n,
+                        char *dir_claves, size_t n_dir) {
+    int n = 0;
+    *puerto = 0;
+    if (con_n) *con_n = 0;
+    if (dir_claves && n_dir) dir_claves[0] = 0;
+    int cfg_puerto = 0, cfg_n = 0;
+    char cfg_dir[192] = "";
+    DIR *d = opendir("/proc");
+    if (!d) return 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        char ruta[64];
+        snprintf(ruta, sizeof ruta, "/proc/%s/cmdline", e->d_name);
+        FILE *f = fopen(ruta, "rb");
+        if (!f) continue;
+        char buf[1024];
+        size_t k = fread(buf, 1, sizeof buf - 1, f);
+        fclose(f);
+        if (!k) continue;
+        buf[k] = 0;
+        char *argv[32];
+        int argc = 0;
+        for (size_t i = 0; i < k && argc < 32; ) {
+            argv[argc++] = buf + i;
+            i += strlen(buf + i) + 1;
+        }
+        const char *base = strrchr(argv[0], '/');
+        base = base ? base + 1 : argv[0];
+        if (strcmp(base, "dropbear") && strcmp(base, "dropbearmulti")) continue;
+        if (n < max_pids) pids[n] = atoi(e->d_name);
+        n++;
+        int mi_puerto = 0, mi_n = 0;
+        char mi_dir[192] = "";
+        for (int a = 1; a < argc; a++) {
+            const char *t = argv[a];
+            if (!strcmp(t, "-p") && a + 1 < argc) mi_puerto = atoi(argv[++a]);
+            else if (!strncmp(t, "-p", 2) && t[2]) mi_puerto = atoi(t + 2);
+            else if (!strcmp(t, "-D") && a + 1 < argc) {
+                snprintf(mi_dir, sizeof mi_dir, "%s", argv[++a]);
+            } else if (!strncmp(t, "-D", 2) && t[2]) {
+                snprintf(mi_dir, sizeof mi_dir, "%s", t + 2);
+            } else if (!strcmp(t, "-P") && a + 1 < argc) {
+                a++;
+            } else if (!strcmp(t, "-n")) {
+                mi_n = 1;
+            } else if (t[0] == '-' && t[1] && strchr(t, 'n') &&
+                       !strchr(t, 'p') && !strchr(t, 'D') && !strchr(t, 'P') &&
+                       !strchr(t, 'H')) {
+                mi_n = 1;
+            }
+        }
+        if (mi_puerto == ssh_puerto_cfg) {
+            cfg_puerto = mi_puerto; cfg_n = mi_n;
+            snprintf(cfg_dir, sizeof cfg_dir, "%s", mi_dir);
+        } else {
+            if (mi_puerto > 0) *puerto = mi_puerto;
+            if (con_n) *con_n = mi_n;
+            if (dir_claves && n_dir) snprintf(dir_claves, n_dir, "%s", mi_dir);
+        }
+    }
+    closedir(d);
+    if (cfg_puerto > 0) {
+        *puerto = cfg_puerto;
+        if (con_n) *con_n = cfg_n;
+        if (dir_claves && n_dir) snprintf(dir_claves, n_dir, "%s", cfg_dir);
+    }
+    return n;
+}
+#endif
+
+/* Lee el estado real: procesos dropbear y si su puerto está escuchando. */
+static void ssh_leer(void) {
+    ssh_activo_n = 0;
+    ssh_dir_claves[0] = 0;
+    if (es_demo) {
+        ssh_activo = ssh_deseo;
+        ssh_puerto = ssh_activo ? ssh_puerto_cfg : 0;
+        ssh_activo_n = ssh_sin_contrasena;
+        snprintf(ssh_clave, sizeof ssh_clave,
+                 "/mnt/us/koreader/settings/SSH/authorized_keys");
+        return;
+    }
+    ssh_activo = 0; ssh_puerto = 0; ssh_clave[0] = 0;
+#ifndef _WIN32
+    int pids[16], puerto = 0, con_n = 0;
+    char dir_claves[160] = "";
+    int n = ssh_escanear(pids, 16, &puerto, &con_n, dir_claves, sizeof dir_claves);
+    if (n <= 0) { ssh_clave_por_defecto(); return; }
+    if (puerto <= 0) puerto = ssh_puerto_cfg;   /* puerto por defecto del dropbear */
+    ssh_puerto = puerto;
+    ssh_activo = ssh_puerto_abierto(puerto) ? 1 : 0;
+    ssh_activo_n = con_n ? 1 : 0;
+    snprintf(ssh_dir_claves, sizeof ssh_dir_claves, "%s", dir_claves);
+    if (ssh_clave_cfg[0]) ssh_clave_por_defecto();
+    else if (dir_claves[0]) snprintf(ssh_clave, sizeof ssh_clave, "%s/authorized_keys", dir_claves);
+    else ssh_clave_por_defecto();
+#else
+    ssh_clave_por_defecto();
+#endif
+}
+
+#ifndef _WIN32
+/* Hueco en el cortafuegos de Amazon, igual que hace el plugin SSH de KOReader:
+   INPUT tcp al puerto y OUTPUT tcp desde el puerto. */
+static void ssh_firewall_abrir(int puerto) {
+    char cmd[640];
+    snprintf(cmd, sizeof cmd,
+        "iptables -C INPUT -p tcp --dport %d -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT 2>/dev/null || "
+        "iptables -A INPUT -p tcp --dport %d -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT; "
+        "iptables -C OUTPUT -p tcp --sport %d -m conntrack --ctstate ESTABLISHED -j ACCEPT 2>/dev/null || "
+        "iptables -A OUTPUT -p tcp --sport %d -m conntrack --ctstate ESTABLISHED -j ACCEPT",
+        puerto, puerto, puerto, puerto);
+    errno = 0;
+    int r = system(cmd);
+    ssh_reg("firewall: abrir %d -> %d errno=%d", puerto, r, errno);
+}
+
+/* Cierra el hueco y limpia duplicados que hayan dejado arranques previos. */
+static void ssh_firewall_cerrar(int puerto) {
+    char cmd[640];
+    snprintf(cmd, sizeof cmd,
+        "i=0; while [ $i -lt 32 ] && iptables -D INPUT -p tcp --dport %d "
+        "-m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT 2>/dev/null; do i=$((i+1)); done; "
+        "i=0; while [ $i -lt 32 ] && iptables -D OUTPUT -p tcp --sport %d "
+        "-m conntrack --ctstate ESTABLISHED -j ACCEPT 2>/dev/null; do i=$((i+1)); done; true",
+        puerto, puerto);
+    errno = 0;
+    int r = system(cmd);
+    ssh_reg("firewall: cerrar %d -> %d errno=%d", puerto, r, errno);
+}
+
+/* Termina todos los dropbear (servidor y sesiones abiertas) y cierra el
+   hueco del cortafuegos del puerto configurado. */
+static void ssh_detener(void) {
+    int pids[32], puerto = 0;
+    int n = ssh_escanear(pids, 32, &puerto, NULL, NULL, 0);
+    ssh_reg("detener: %d dropbear", n);
+    for (int i = 0; i < n && i < 32; i++)
+        if (pids[i] > 1) kill(pids[i], SIGTERM);
+    for (int espera = 0; espera < 12; espera++) {
+        usleep(100000);
+        if (ssh_escanear(pids, 32, &puerto, NULL, NULL, 0) <= 0) break;
+    }
+    n = ssh_escanear(pids, 32, &puerto, NULL, NULL, 0);
+    for (int i = 0; i < n && i < 32; i++)
+        if (pids[i] > 1) kill(pids[i], SIGKILL);
+    if (n > 0) ssh_reg("detener: %d sobrevivieron, SIGKILL", n);
+    ssh_firewall_cerrar(ssh_puerto_cfg);
+    unlink(SSH_PID);
+}
+
+/* Lanza el dropbear de KOReader/JobMan en segundo plano con el puerto y las
+   opciones configurados: -p <puerto>, -P <pid>, -n si se desactiva la
+   comprobación de contraseña y -D <carpeta> si hay ruta propia de claves.
+   Devuelve 1 si el proceso llegó a arrancar. */
+static int ssh_clave_carpeta(char *b, size_t n);
+
+static int ssh_lanzar_local(void) {
+    static const char *dirs[] = { "/mnt/us/koreader", "/mnt/us/jobman/bin" };
+    char puerto[16];
+    snprintf(puerto, sizeof puerto, "%d", ssh_puerto_cfg);
+    const char *extra = ssh_sin_contrasena ? "-n" : NULL;
+    char dir_claves[192] = "";
+    int clave_propia = ssh_clave_carpeta(dir_claves, sizeof dir_claves);
+    for (int d = 0; d < 2; d++) {
+        char ruta[256];
+        snprintf(ruta, sizeof ruta, "%s/dropbear", dirs[d]);
+        /* En /mnt/us (FUSE) access(X_OK) da EACCES aunque el archivo sea 0777;
+           los bits de modo de stat sí son fiables. */
+        struct stat st;
+        if (stat(ruta, &st) != 0 || !(st.st_mode & 0111)) continue;
+        ssh_reg("lanzar: fork %s puerto=%s sin_contrasena=%d", ruta, puerto, ssh_sin_contrasena);
+        errno = 0;
+        pid_t pid = fork();
+        if (pid < 0) {
+            ssh_reg("lanzar: fork fallo errno=%d", errno);
+            return 0;
+        }
+        if (pid == 0) {
+            setsid();
+            if (chdir(dirs[d]) != 0) _exit(126);
+            int dn = open("/dev/null", O_RDONLY);
+            if (dn >= 0) { dup2(dn, 0); if (dn > 2) close(dn); }
+            int lg = open(SSH_LOG, O_WRONLY | O_CREAT | O_APPEND, 0644);
+            if (lg < 0) lg = open("/dev/null", O_WRONLY);
+            if (lg >= 0) {
+                dup2(lg, 1); dup2(lg, 2);
+                if (lg > 2) close(lg);
+            }
+            char *argv[14];
+            int na = 0;
+            argv[na++] = (char *)"./dropbear";
+            argv[na++] = (char *)"-E";
+            argv[na++] = (char *)"-R";
+            argv[na++] = (char *)"-p";
+            argv[na++] = puerto;
+            argv[na++] = (char *)"-P";
+            argv[na++] = (char *)SSH_PID;
+            if (extra) argv[na++] = (char *)extra;
+            if (clave_propia) {
+                argv[na++] = (char *)"-D";
+                argv[na++] = dir_claves;
+            }
+            argv[na] = NULL;
+            execv("./dropbear", argv);
+            _exit(127);
+        }
+        int est = 0;
+        pid_t w = waitpid(pid, &est, 0);
+        int salida = WIFEXITED(est) ? WEXITSTATUS(est) : -1;
+        ssh_reg("lanzar: waitpid=%d est=0x%x salida=%d errno=%d", (int)w, est, salida, errno);
+        if (w == pid && WIFEXITED(est) && salida == 0) return 1;
+        if (d == 0) {
+            /* Respaldo por shell: mismo dropbear, arrancado con system(). */
+            char cmd[640];
+            char dcl[230] = "";
+            if (clave_propia) snprintf(dcl, sizeof dcl, "-D '%s' ", dir_claves);
+            snprintf(cmd, sizeof cmd,
+                     "cd %s && ./dropbear -E -R -p %d -P %s %s%s</dev/null >>%s 2>&1 &",
+                     dirs[d], ssh_puerto_cfg, SSH_PID,
+                     ssh_sin_contrasena ? "-n " : "", dcl, SSH_LOG);
+            errno = 0;
+            int r = system(cmd);
+            ssh_reg("lanzar: respaldo system=%d errno=%d", r, errno);
+            if (r == 0) return 1;
+        }
+    }
+    return 0;
+}
+
+static int ssh_esperar_escucha(int ms) {
+    for (int t = 0; t < ms; t += 100) {
+        if (ssh_puerto_abierto(ssh_puerto_cfg)) return 1;
+        usleep(100000);
+    }
+    return ssh_puerto_abierto(ssh_puerto_cfg);
+}
+
+/* Arranca el servidor en el puerto configurado si no hay ninguno escuchando.
+   Antes limpia dropbear colgados que no escuchan o que están en otro puerto. */
+static int ssh_arrancar(void) {
+    if (ssh_puerto_abierto(ssh_puerto_cfg)) return 1;
+    int pids[16], puerto = 0;
+    if (ssh_escanear(pids, 16, &puerto, NULL, NULL, 0) > 0) ssh_detener();
+    ssh_firewall_abrir(ssh_puerto_cfg);
+    int lanzo = ssh_lanzar_local();
+    int escucha = lanzo ? ssh_esperar_escucha(2000) : 0;
+    ssh_reg("arrancar: puerto=%d sin_contrasena=%d lanzo=%d escucha=%d",
+            ssh_puerto_cfg, ssh_sin_contrasena, lanzo, escucha);
+    return escucha;
+}
+#else
+static void ssh_detener(void) {}
+static int ssh_arrancar(void) { return 0; }
+#endif
+
+static void red_actualizar(void);
+
+/* Activa o detiene el servidor SSH desde Ajustes de red. Deja el deseo
+   guardado y confirma el estado real (escuchando o no) antes de avisar. */
+static void ssh_cambiar(void) {
+    if (es_demo) {
+        ssh_deseo = ssh_deseo ? 0 : 1;
+        ssh_habilitado = ssh_deseo;
+        ssh_activo = ssh_deseo;
+        ssh_puerto = ssh_activo ? ssh_puerto_cfg : 0;
+        avisar(ssh_activo ? "Servidor SSH activado (demo)" : "Servidor SSH detenido (demo)");
+        return;
+    }
+    ssh_leer();
+    ssh_reg("cambiar: antes activo=%d puerto=%d", ssh_activo, ssh_puerto);
+    if (ssh_activo) {
+        ssh_deseo = ssh_habilitado = 0;
+        ssh_config_guardar();
+        ssh_detener();
+        usleep(120000);
+        ssh_leer();
+        ssh_reg("cambiar: tras detener activo=%d", ssh_activo);
+        avisar(ssh_activo ? "No se pudo detener el servidor SSH" : "Servidor SSH detenido");
+    } else {
+        ssh_deseo = ssh_habilitado = 1;
+        ssh_config_guardar();
+        ssh_ultimo_fallo = 0;
+        int ok = ssh_arrancar();
+        ssh_leer();
+        ssh_reg("cambiar: tras arrancar ok=%d activo=%d puerto=%d", ok, ssh_activo, ssh_puerto);
+        if (ok && ssh_activo) {
+            char b[72];
+            snprintf(b, sizeof b, "Servidor SSH activado · puerto %d", ssh_puerto);
+            avisar(b);
+        } else {
+            avisar("Servidor SSH no disponible en este Kindle");
+        }
+    }
+}
+
+/* Aplica un puerto nuevo: si Lino mantiene el servidor activo, lo detiene
+   (cierra el hueco del puerto anterior), guarda y lo relanza en el nuevo.
+   Devuelve 1 si el cambio quedó aplicado (o si el servidor está parado). */
+static int ssh_aplicar_puerto(int nuevo) {
+    if (es_demo) {
+        ssh_puerto_cfg = nuevo;
+        ssh_leer();
+        return 1;
+    }
+    ssh_leer();
+    if (nuevo == ssh_puerto_cfg) return 1;
+    ssh_reg("puerto: %d -> %d (deseo=%d activo=%d)", ssh_puerto_cfg, nuevo, ssh_deseo, ssh_activo);
+    if (ssh_deseo) ssh_detener();
+    ssh_puerto_cfg = nuevo;
+    ssh_config_guardar();
+    int ok = 1;
+    if (ssh_deseo) {
+        ssh_ultimo_fallo = 0;
+        ok = ssh_arrancar();
+    }
+    ssh_leer();
+    ssh_reg("puerto: tras aplicar ok=%d activo=%d puerto=%d", ok, ssh_activo, ssh_puerto);
+    return ok && (!ssh_deseo || ssh_activo);
+}
+
+/* Igual para «Sin comprobación de contraseña» (-n): se guarda y, si Lino
+   mantiene el servidor activo, se reinicia para que el cambio surta efecto
+   de inmediato. */
+static int ssh_aplicar_sin_contrasena(int activar) {
+    if (es_demo) {
+        ssh_sin_contrasena = activar;
+        return 1;
+    }
+    if (ssh_sin_contrasena == activar) return 1;
+    ssh_sin_contrasena = activar;
+    ssh_config_guardar();
+    if (!ssh_deseo) return 1;
+    ssh_reg("sin_contrasena: %d", activar);
+    ssh_detener();
+    ssh_ultimo_fallo = 0;
+    int ok = ssh_arrancar();
+    ssh_leer();
+    ssh_reg("sin_contrasena: tras aplicar ok=%d activo=%d puerto=%d", ok, ssh_activo, ssh_puerto);
+    return ok && ssh_activo;
+}
+
+/* Ruta propia de authorized_keys. Vacía = detección automática. dropbear lee
+   el archivo en cada inicio de sesión, así que no hace falta reiniciarlo. */
+/* Carpeta que contiene authorized_keys a partir de la ruta propia
+   (dropbear recibe la carpeta con -D). Devuelve 0 si la ruta no vale. */
+static int ssh_clave_carpeta(char *b, size_t n) {
+    if (!ssh_clave_cfg[0]) return 0;
+    size_t l = strlen(ssh_clave_cfg);
+    static const char nombre[] = "/authorized_keys";
+    size_t nl = sizeof nombre - 1;
+    if (l <= nl || strcmp(ssh_clave_cfg + l - nl, nombre) != 0) return 0;
+    size_t dl = l - nl;
+    if (dl >= n) return 0;
+    memcpy(b, ssh_clave_cfg, dl);
+    b[dl] = 0;
+    return 1;
+}
+
+static int ssh_aplicar_clave(const char *ruta) {
+    char antigua[sizeof ssh_clave_cfg];
+    snprintf(antigua, sizeof antigua, "%s", ssh_clave_cfg);
+    if (ruta && ruta[0]) {
+        if (ruta[0] != '/' || strlen(ruta) >= sizeof ssh_clave_cfg) return 0;
+        snprintf(ssh_clave_cfg, sizeof ssh_clave_cfg, "%s", ruta);
+        char dir[192];
+        if (!ssh_clave_carpeta(dir, sizeof dir)) {
+            snprintf(ssh_clave_cfg, sizeof ssh_clave_cfg, "%s", antigua);
+            return 0;
+        }
+    } else {
+        ssh_clave_cfg[0] = 0;
+    }
+    ssh_config_guardar();
+    /* Hecho falta reiniciar el servidor: dropbear fija la carpeta de claves al
+       arrancar con -D. */
+    if (!es_demo && ssh_deseo && strcmp(antigua, ssh_clave_cfg) != 0) {
+        ssh_reg("clave: reiniciar servidor (%s -> %s)", antigua[0] ? antigua : "auto",
+                ssh_clave_cfg[0] ? ssh_clave_cfg : "auto");
+        ssh_detener();
+        ssh_ultimo_fallo = 0;
+        int ok = ssh_arrancar();
+        ssh_leer();
+        if (!ok || !ssh_activo) return 0;
+    } else {
+        ssh_leer();
+    }
+    ssh_reg("clave: %s -> %s", ssh_clave_cfg[0] ? ssh_clave_cfg : "auto", ssh_clave);
+    return 1;
+}
+
+/* ¿El dropbear activo usa la configuración actual (puerto, -n y carpeta de
+   claves)? Devuelve 1 si coincide; si no, deja el motivo en motivo. */
+static int ssh_usa_cfg_actual(char *motivo, size_t n) {
+    if (!ssh_activo) { snprintf(motivo, n, "no escucha"); return 0; }
+    if (ssh_puerto != ssh_puerto_cfg) {
+        snprintf(motivo, n, "puerto %d en vez de %d", ssh_puerto, ssh_puerto_cfg);
+        return 0;
+    }
+    if ((ssh_activo_n ? 1 : 0) != (ssh_sin_contrasena ? 1 : 0)) {
+        snprintf(motivo, n, "-n=%d en vez de %d", ssh_activo_n, ssh_sin_contrasena);
+        return 0;
+    }
+    char dir_esp[192] = "";
+    int propia = ssh_clave_carpeta(dir_esp, sizeof dir_esp);
+    if (propia && strcmp(dir_esp, ssh_dir_claves) != 0) {
+        snprintf(motivo, n, "claves en %s en vez de %s",
+                 ssh_dir_claves[0] ? ssh_dir_claves : "auto", dir_esp);
+        return 0;
+    }
+    if (!propia && ssh_dir_claves[0]) {
+        snprintf(motivo, n, "claves en %s en vez de auto", ssh_dir_claves);
+        return 0;
+    }
+    return 1;
+}
+
+/* Vigilancia periódica (también al arrancar Lino): si Lino mantiene SSH y
+   deja de escuchar, o el dropbear activo no usa la configuración actual
+   (puerto, -n, carpeta de claves), lo reinicia (con espera de 15 s entre
+   fallos para no castigar el sistema). */
+static void ssh_vigilar(lv_timer_t *t) {
+    (void)t;
+    if (es_demo || !ssh_deseo) return;
+    uint32_t ahora = lv_tick_get();
+    if (ssh_ultimo_fallo && ahora - ssh_ultimo_fallo < 15000) return;
+    ssh_leer();
+    char motivo[160];
+    if (ssh_usa_cfg_actual(motivo, sizeof motivo)) {
+        if (ssh_ultimo_fallo) ssh_reg("vigilar: SSH volvio a estar activo (puerto %d)", ssh_puerto);
+        ssh_ultimo_fallo = 0;
+        return;
+    }
+    ssh_reg("vigilar: %s (config puerto=%d n=%d clave=%s; activo puerto=%d n=%d clave=%s), reinicio",
+            motivo, ssh_puerto_cfg, ssh_sin_contrasena,
+            ssh_clave_cfg[0] ? ssh_clave_cfg : "auto",
+            ssh_puerto, ssh_activo_n, ssh_dir_claves[0] ? ssh_dir_claves : "auto");
+    /* Si ya escucha en el puerto configurado pero con otras opciones, hay que
+       detenerlo antes: ssh_arrancar() no toca un puerto que ya escucha. */
+    if (ssh_activo && ssh_puerto == ssh_puerto_cfg) ssh_detener();
+    int ok = ssh_arrancar();
+    ssh_leer();
+    ssh_reg("vigilar: resultado ok=%d activo=%d puerto=%d", ok, ssh_activo, ssh_puerto);
+    if (!ok || !ssh_activo) {
+        ssh_ultimo_fallo = lv_tick_get();
+        if (!ssh_ultimo_fallo) ssh_ultimo_fallo = 1;
+    } else {
+        ssh_ultimo_fallo = 0;
+    }
+    if (red_wifi_val) red_actualizar();
+}
+
+static void red_actualizar(void) {
+    if (red_wifi_val)
+        lv_label_set_text(red_wifi_val, est_wifi == 1 ? "Conectado"
+                             : est_wifi == 0 ? "Desconectado" : "Sin conexión");
+    if (red_ip_val) {
+        char ip[48];
+        red_ip_leer(ip, sizeof ip);
+        lv_label_set_text(red_ip_val, ip);
+    }
+    if (red_ssh_val) {
+        char b[80];
+        if (ssh_activo) {
+            if (ssh_puerto > 0) snprintf(b, sizeof b, "Activo · puerto %d", ssh_puerto);
+            else snprintf(b, sizeof b, "Activo");
+        } else {
+            snprintf(b, sizeof b, "Inactivo");
+        }
+        lv_label_set_text(red_ssh_val, b);
+    }
+    if (red_puerto_val) {
+        char b[16];
+        snprintf(b, sizeof b, "%d", ssh_puerto_cfg);
+        lv_label_set_text(red_puerto_val, b);
+    }
+    if (red_auto_val) lv_label_set_text(red_auto_val, ssh_auto ? "Sí" : "No");
+    if (red_pass_val) lv_label_set_text(red_pass_val, ssh_sin_contrasena ? "Desactivada (peligro)" : "Activada");
+    if (red_clave_modo_val) lv_label_set_text(red_clave_modo_val, ssh_clave_cfg[0] ? "Propia" : "Automática");
+    if (red_clave_val)
+        lv_label_set_text(red_clave_val, ssh_clave[0] ? ssh_clave : "Sin clave configurada");
+}
+
 static void al_brillo_tile(lv_event_t *e) {
     (void)e;
     if (est_brillo == 0) aplicar_brillo(brillo_anterior > 0 ? brillo_anterior : 12);
@@ -525,6 +1212,8 @@ static lv_obj_t *panel_tile(lv_obj_t *padre, int x, int y, const lv_image_dsc_t 
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(b, NUBE, 0);
     lv_obj_set_style_bg_color(b, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(b, U(2), 0);
+    lv_obj_set_style_border_color(b, LINEA, 0);
     lv_obj_set_style_radius(b, U(30), 0);
     pulsable(b, cb, NULL);
     lv_obj_t *i = imagen(b, ic, TINTA);
@@ -550,6 +1239,8 @@ static void panel_lista_notis(void) {
         lv_obj_set_size(v, U(976), U(150));
         lv_obj_set_style_bg_opa(v, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(v, NUBE_2, 0);
+        lv_obj_set_style_border_width(v, U(2), 0);
+        lv_obj_set_style_border_color(v, LINEA, 0);
         lv_obj_set_style_radius(v, U(26), 0);
         lv_obj_t *ic = imagen(v, &li_bell, GRIS_2);
         lv_image_set_scale(ic, 160);
@@ -573,6 +1264,8 @@ static void panel_lista_notis(void) {
         lv_obj_set_style_radius(cb, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(cb, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(cb, NUBE, 0);
+        lv_obj_set_style_border_width(cb, U(2), 0);
+        lv_obj_set_style_border_color(cb, LINEA, 0);
         lv_obj_align(cb, LV_ALIGN_RIGHT_MID, -U(22), 0);
         pulsable(cb, noti_quitar_cb, (void *)(intptr_t)i);
         lv_obj_t *xi = imagen(cb, &li_close, TINTA);
@@ -629,6 +1322,8 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_align(cer, LV_ALIGN_RIGHT_MID, -U(44), 0);
     lv_obj_set_style_bg_opa(cer, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(cer, NUBE, 0);
+    lv_obj_set_style_border_width(cer, U(2), 0);
+    lv_obj_set_style_border_color(cer, LINEA, 0);
     lv_obj_set_style_radius(cer, LV_RADIUS_CIRCLE, 0);
     pulsable(cer, al_panel_cerrar_btn, NULL);
     lv_obj_t *cu = imagen(cer, &li_chevron_up, TINTA);
@@ -641,6 +1336,8 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_set_style_bg_opa(cfg, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(cfg, NUBE, 0);
     lv_obj_set_style_bg_color(cfg, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(cfg, U(2), 0);
+    lv_obj_set_style_border_color(cfg, LINEA, 0);
     lv_obj_set_style_radius(cfg, LV_RADIUS_CIRCLE, 0);
     pulsable(cfg, al_abrir_ajustes_panel, NULL);
     lv_obj_t *gi = imagen(cfg, &li_settings, TINTA);
@@ -661,6 +1358,8 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_set_style_bg_opa(b3, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(b3, NUBE, 0);
     lv_obj_set_style_bg_color(b3, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(b3, U(2), 0);
+    lv_obj_set_style_border_color(b3, LINEA, 0);
     lv_obj_set_style_radius(b3, U(30), 0);
     pulsable(b3, al_reposo, NULL);
     lv_obj_t *i3 = imagen(b3, &li_moon, TINTA);
@@ -673,6 +1372,8 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_set_style_bg_opa(b4, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(b4, NUBE, 0);
     lv_obj_set_style_bg_color(b4, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(b4, U(2), 0);
+    lv_obj_set_style_border_color(b4, LINEA, 0);
     lv_obj_set_style_radius(b4, U(30), 0);
     pulsable(b4, al_refrescar, NULL);
     lv_obj_t *i4 = imagen(b4, &li_refresh, TINTA);
@@ -686,6 +1387,8 @@ static void lino_abrir_panel_interno(void) {
     lv_obj_set_size(br, U(976), U(132));
     lv_obj_set_style_bg_opa(br, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(br, NUBE, 0);
+    lv_obj_set_style_border_width(br, U(2), 0);
+    lv_obj_set_style_border_color(br, LINEA, 0);
     lv_obj_set_style_radius(br, U(30), 0);
     texto_en(br, f_peq, "Brillo", U(30), U(18), TINTA);
     char bs[48];
@@ -700,7 +1403,7 @@ static void lino_abrir_panel_interno(void) {
     lv_slider_set_range(p_slider, 0, 24);
     lv_slider_set_value(p_slider, est_brillo, LV_ANIM_OFF);
     lv_obj_set_style_bg_opa(p_slider, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(p_slider, lv_color_hex(0xD6D6D6), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(p_slider, lv_color_hex(0xE2E2E2), LV_PART_MAIN);
     lv_obj_set_style_radius(p_slider, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(p_slider, LV_OPA_COVER, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(p_slider, TINTA, LV_PART_INDICATOR);
@@ -742,11 +1445,16 @@ static void lino_abrir_panel_interno(void) {
 
 static void pagina_cerrar_cb(lv_event_t *e) {
     (void)e;
-    if (pagina_tipo == 3 || pagina_tipo == 4 || pagina_tipo == 5) { lino_abrir_ajustes(); return; }
+    if (pagina_tipo == 3 || pagina_tipo == 4 || pagina_tipo == 5 || pagina_tipo == 6) {
+        lino_abrir_ajustes();
+        return;
+    }
     act_olvidar();
     if (pagina) { lv_obj_delete(pagina); pagina = NULL; }
     pagina_tipo = 0;
     aj_wifi_val = aj_brillo_val = NULL;
+    red_wifi_val = red_ip_val = red_ssh_val = red_clave_val = NULL;
+    red_puerto_val = red_auto_val = red_pass_val = red_clave_modo_val = NULL;
     kp_limpiar();
 }
 
@@ -756,6 +1464,8 @@ static lv_obj_t *pagina_crear(const char *titulo, int tipo) {
     /* Las etiquetas de estado de Ajustes dejan de existir con su página. Si no
        se limpian, el temporizador de 20 s intenta actualizarlas ya liberadas. */
     aj_wifi_val = aj_brillo_val = NULL;
+    red_wifi_val = red_ip_val = red_ssh_val = red_clave_val = NULL;
+    red_puerto_val = red_auto_val = red_pass_val = red_clave_modo_val = NULL;
     pagina_tipo = tipo;
     pagina = caja_clic(lv_layer_top());
     lv_obj_set_size(pagina, W, H);
@@ -767,6 +1477,8 @@ static lv_obj_t *pagina_crear(const char *titulo, int tipo) {
     lv_obj_set_pos(bt, U(40), U(30));
     lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(bt, NUBE, 0);
+    lv_obj_set_style_border_width(bt, U(2), 0);
+    lv_obj_set_style_border_color(bt, LINEA, 0);
     lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
     pulsable(bt, pagina_cerrar_cb, NULL);
     lv_obj_t *bi = imagen(bt, &li_back, TINTA);
@@ -776,6 +1488,7 @@ static lv_obj_t *pagina_crear(const char *titulo, int tipo) {
 }
 
 static void al_ajuste_wifi(lv_event_t *e) { (void)e; al_wifi(NULL); if (pagina_tipo == 1) lino_abrir_ajustes(); }
+static void al_ajuste_red(lv_event_t *e) { (void)e; lino_abrir_red(); }
 static void al_ajuste_brillo(lv_event_t *e) { (void)e; aplicar_brillo((est_brillo + 1) % 25); if (pagina_tipo == 1) lino_abrir_ajustes(); }
 static void al_ajuste_acerca(lv_event_t *e) { (void)e; lino_abrir_acerca(); }
 static void al_ajuste_actualizar(lv_event_t *e) { (void)e; lino_abrir_actualizar(); }
@@ -851,6 +1564,8 @@ void lino_abrir_fondos(const char *tipo) {
     lv_obj_set_style_bg_opa(ning, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(ning, sin_imagen ? TINTA : NUBE, 0);
     lv_obj_set_style_bg_color(ning, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(ning, U(2), 0);
+    lv_obj_set_style_border_color(ning, LINEA, 0);
     lv_obj_set_style_radius(ning, U(24), 0);
     pulsable(ning, fondo_elegir_cb, NULL);
     lv_obj_t *ln = texto(ning, f_app, es_reposo ? "Sin imagen de reposo" : "Sin imagen de fondo");
@@ -886,7 +1601,7 @@ void lino_abrir_fondos(const char *tipo) {
         lv_obj_set_style_bg_color(c, BLANCO, 0);
         lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
         lv_obj_set_style_radius(c, U(14), 0);
-        lv_obj_set_style_border_width(c, elegido ? U(5) : U(1), 0);
+        lv_obj_set_style_border_width(c, elegido ? U(5) : U(2), 0);
         lv_obj_set_style_border_color(c, elegido ? TINTA : LINEA, 0);
         lv_obj_set_style_clip_corner(c, true, 0);
         const lv_image_dsc_t *d = lino_fondo_miniatura(f);
@@ -931,36 +1646,38 @@ void lino_abrir_ajustes(void) {
     aj_wifi_val = pagina_fila(pagina, y, &li_wifi, "Wi-Fi",
                               est_wifi == 1 ? "Conectado" : est_wifi == 0 ? "Desconectado" : "Sin conexión",
                               al_ajuste_wifi);
-    y += U(128);
+    y += U(120);
+    pagina_fila(pagina, y, &li_red, "Ajustes de red", NULL, al_ajuste_red);
+    y += U(120);
     char bl[48];
     brillo_etiqueta(bl, sizeof bl, est_brillo);
     aj_brillo_val = pagina_fila(pagina, y, &li_sun, "Brillo", bl, al_ajuste_brillo);
-    y += U(128);
+    y += U(120);
     char vf[64];
     const char *sf = lino_fondo_elegido("inicio");
     if (!sf || !*sf) snprintf(vf, sizeof vf, "Ninguno");
     else if (!lino_fondo_buscar("inicio", sf)) snprintf(vf, sizeof vf, "No disponible");
     else snprintf(vf, sizeof vf, "%.26s", sf);
     pagina_fila(pagina, y, &li_fondo, "Fondo de pantalla", vf, al_ajuste_fondo);
-    y += U(128);
+    y += U(120);
     sf = lino_fondo_elegido("reposo");
     if (!sf || !*sf) snprintf(vf, sizeof vf, "Ninguno");
     else if (!lino_fondo_buscar("reposo", sf)) snprintf(vf, sizeof vf, "No disponible");
     else snprintf(vf, sizeof vf, "%.26s", sf);
     pagina_fila(pagina, y, &li_moon, "Imagen de reposo", vf, al_ajuste_reposo);
-    y += U(128);
+    y += U(120);
     int na = lino_apps_total();
     char ca[48];
     if (na <= 0) snprintf(ca, sizeof ca, "Ninguna");
     else snprintf(ca, sizeof ca, "%d app%s", na, na == 1 ? "" : "s");
     pagina_fila(pagina, y, &li_apps, "Aplicaciones", ca, al_ajuste_apps);
-    y += U(128);
+    y += U(120);
     pagina_fila(pagina, y, &li_info, "Acerca de Lino", "Lino " LINO_VERSION, al_ajuste_acerca);
-    y += U(128);
+    y += U(120);
     pagina_fila(pagina, y, &li_refresh, "Actualizar Lino", "Buscar", al_ajuste_actualizar);
-    y += U(128);
+    y += U(120);
     pagina_fila(pagina, y, &li_refresh, "Actualizar pantalla", NULL, al_ajuste_refrescar);
-    y += U(128);
+    y += U(120);
     pagina_fila(pagina, y, &li_home, "Salir a la biblioteca", NULL, al_ajuste_salir);
     lv_obj_t *pie = texto_en(pagina, f_texto, "Lino " LINO_VERSION "  ·  interfaz nativa para Kindle",
                              0, 0, GRIS_2);
@@ -1020,6 +1737,237 @@ void lino_abrir_apps(void) {
     kp_limpiar();
 }
 
+/* ------------------------------------------------------------------ */
+/* Ajustes de red: Wi-Fi, dirección IP y servidor SSH                  */
+/* ------------------------------------------------------------------ */
+
+static void red_wifi_cb(lv_event_t *e) {
+    (void)e;
+    int antes = est_wifi;
+    al_wifi(NULL);
+    avisar(antes == 1 ? "Wi-Fi desactivado" : "Wi-Fi activado");
+    red_actualizar();
+}
+
+static void red_ip_cb(lv_event_t *e) { (void)e; red_actualizar(); }
+
+static void red_ssh_cb(lv_event_t *e) { (void)e; ssh_cambiar(); red_actualizar(); }
+
+static void red_ssh_auto_cb(lv_event_t *e) {
+    (void)e;
+    ssh_auto = ssh_auto ? 0 : 1;
+    ssh_config_guardar();
+    avisar(ssh_auto ? "SSH se iniciará con Lino" : "SSH no se iniciará con Lino");
+    red_actualizar();
+}
+
+static void red_ssh_pass_cb(lv_event_t *e) {
+    (void)e;
+    int activar = ssh_sin_contrasena ? 0 : 1;
+    int ok = ssh_aplicar_sin_contrasena(activar);
+    if (!ok) avisar("No se pudo reiniciar el servidor SSH");
+    else avisar(activar ? "Comprobación de contraseña: desactivada"
+                        : "Comprobación de contraseña: activada");
+    red_actualizar();
+}
+
+static void red_reabrir_async(void *p) {
+    (void)p;
+    lino_abrir_red();
+}
+
+static void red_puerto_cb(lv_event_t *e) { (void)e; lino_abrir_puerto_ssh(); }
+static void ssh_dlg_abrir(int modo);
+static void red_clave_cb(lv_event_t *e) { (void)e; ssh_dlg_abrir(1); }
+
+/* --- Diálogo para cambiar puerto SSH o ruta de authorized_keys -------- */
+
+static lv_obj_t *ssh_dlg, *ssh_dlg_ta, *ssh_dlg_kb;
+static int ssh_dlg_modo;   /* 0 = puerto, 1 = ruta de authorized_keys */
+
+static void ssh_dlg_cerrar(void) {
+    kt_liberar();
+    if (ssh_dlg) { lv_obj_delete(ssh_dlg); ssh_dlg = NULL; }
+    ssh_dlg_ta = NULL;
+    ssh_dlg_kb = NULL;
+    kp_limpiar();
+}
+
+static void ssh_dlg_cancelar_cb(lv_event_t *e) { (void)e; ssh_dlg_cerrar(); }
+
+static void ssh_dlg_aplicar(void) {
+    if (!ssh_dlg_ta) return;
+    const char *t = lv_textarea_get_text(ssh_dlg_ta);
+    int modo = ssh_dlg_modo;
+    if (modo == 1) {
+        /* Ruta de authorized_keys: vacía = detección automática. */
+        if (t && t[0] && t[0] != '/') { avisar("La ruta debe empezar por /"); return; }
+        if (t && t[0]) {
+            size_t l = strlen(t);
+            static const char fin[] = "/authorized_keys";
+            if (l <= sizeof fin - 1 || strcmp(t + l - (sizeof fin - 1), fin) != 0) {
+                avisar("La ruta debe terminar en /authorized_keys");
+                return;
+            }
+        }
+        char ruta[192];
+        snprintf(ruta, sizeof ruta, "%s", t ? t : "");
+        ssh_dlg_cerrar();
+        int ok = ssh_aplicar_clave(ruta);
+        avisar(ok ? (ruta[0] ? "Clave pública SSH actualizada" : "Clave SSH: ruta automática")
+                  : "No se pudo guardar la ruta");
+        lv_async_call(red_reabrir_async, NULL);
+        return;
+    }
+    if (!t || !t[0]) { avisar("Escribe un puerto"); return; }
+    char *fin = NULL;
+    long v = strtol(t, &fin, 10);
+    if (!fin || *fin || v < 1 || v > 65535) { avisar("Puerto no válido (1-65535)"); return; }
+    ssh_dlg_cerrar();
+    int ok = ssh_aplicar_puerto((int)v);
+    avisar(ok ? "Puerto SSH actualizado" : "No se pudo aplicar el puerto SSH");
+    /* Diferido: el clic viene del propio diálogo que acabamos de borrar. */
+    lv_async_call(red_reabrir_async, NULL);
+}
+
+static void ssh_dlg_aplicar_async(void *p) {
+    (void)p;
+    ssh_dlg_aplicar();
+}
+
+static void ssh_dlg_guardar_cb(lv_event_t *e) {
+    (void)e;
+    /* Diferido para no destruir el teclado dentro de su propio evento. */
+    lv_async_call(ssh_dlg_aplicar_async, NULL);
+}
+
+static void ssh_dlg_enter_cb(lv_event_t *e) { ssh_dlg_guardar_cb(e); }
+
+static void ssh_dlg_abrir(int modo) {
+    if (ssh_dlg) return;
+    ssh_dlg_modo = modo;
+    ssh_dlg = caja_clic(lv_layer_top());
+    lv_obj_set_size(ssh_dlg, W, H);
+    lv_obj_set_style_bg_opa(ssh_dlg, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ssh_dlg, BLANCO, 0);
+
+    lv_obj_t *bt = caja_clic(ssh_dlg);
+    lv_obj_set_size(bt, U(78), U(78));
+    lv_obj_set_pos(bt, U(40), U(30));
+    lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(bt, NUBE, 0);
+    lv_obj_set_style_border_width(bt, U(2), 0);
+    lv_obj_set_style_border_color(bt, LINEA, 0);
+    lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
+    pulsable(bt, ssh_dlg_cancelar_cb, NULL);
+    lv_obj_t *bi = imagen(bt, &li_close, TINTA);
+    lv_obj_center(bi);
+    texto_en(ssh_dlg, f_pag_tit, modo ? "Clave pública SSH" : "Puerto SSH", U(140), U(34), TINTA);
+
+    lv_obj_t *sv = caja_clic(ssh_dlg);
+    lv_obj_set_size(sv, U(220), U(64));
+    lv_obj_set_pos(sv, W - U(52) - U(220), U(32));
+    lv_obj_set_style_bg_opa(sv, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(sv, TINTA, 0);
+    lv_obj_set_style_radius(sv, LV_RADIUS_CIRCLE, 0);
+    pulsable(sv, ssh_dlg_guardar_cb, NULL);
+    lv_obj_t *sl = texto(sv, f_app, "Guardar");
+    lv_obj_set_style_text_color(sl, BLANCO, 0);
+    lv_obj_center(sl);
+
+    texto_en(ssh_dlg, f_cuerpo, modo ? "Ruta completa de tu archivo authorized_keys."
+                                       : "Puerto TCP donde escucha el servidor SSH (1-65535).",
+             U(52), U(140), GRIS);
+    texto_en(ssh_dlg, f_micro, modo ? "RUTA" : "PUERTO", U(52), U(206), GRIS_2);
+    ssh_dlg_ta = lv_textarea_create(ssh_dlg);
+    lv_obj_set_pos(ssh_dlg_ta, U(52), U(236));
+    lv_obj_set_size(ssh_dlg_ta, U(968), U(96));
+    lv_textarea_set_one_line(ssh_dlg_ta, true);
+    lv_textarea_set_max_length(ssh_dlg_ta, modo ? 180 : 5);
+    if (!modo) lv_textarea_set_accepted_chars(ssh_dlg_ta, "0123456789");
+    lv_textarea_set_placeholder_text(ssh_dlg_ta, modo ? "/mnt/us/koreader/settings/SSH/authorized_keys" : "2222");
+    lv_obj_set_style_bg_opa(ssh_dlg_ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ssh_dlg_ta, NUBE, 0);
+    lv_obj_set_style_border_width(ssh_dlg_ta, U(2), 0);
+    lv_obj_set_style_border_color(ssh_dlg_ta, LINEA, 0);
+    lv_obj_set_style_radius(ssh_dlg_ta, U(26), 0);
+    lv_obj_set_style_pad_left(ssh_dlg_ta, U(24), 0);
+    lv_obj_set_style_pad_right(ssh_dlg_ta, U(24), 0);
+    lv_obj_set_style_pad_top(ssh_dlg_ta, U(20), 0);
+    lv_obj_set_style_pad_bottom(ssh_dlg_ta, U(20), 0);
+    lv_obj_set_style_text_font(ssh_dlg_ta, f_peq, 0);
+    lv_obj_set_style_text_color(ssh_dlg_ta, TINTA, 0);
+    lv_obj_set_style_text_color(ssh_dlg_ta, GRIS_2, LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_text_font(ssh_dlg_ta, f_peq, LV_PART_TEXTAREA_PLACEHOLDER);
+
+    texto_en(ssh_dlg, f_texto, modo ? "Vacío = buscar la ruta automáticamente."
+                                       : "Toca 123 en el teclado para escribir números.",
+             U(52), U(356), GRIS_2);
+    texto_en(ssh_dlg, f_texto, modo ? "Se usa en cada inicio de sesión SSH nuevo."
+                                       : "Al guardar se reinicia el servidor si está activo.",
+             U(52), U(394), GRIS_2);
+
+    /* Teclado general (el mismo de Nuevo evento); Montserrat 28 para ⇧ ⌫ ↵. */
+    teclado_fallback((lv_font_t *)f_peq);
+    teclado_fallback((lv_font_t *)f_app);
+    ssh_dlg_kb = kt_crear(ssh_dlg, (lv_font_t *)f_peq, (lv_font_t *)f_app);
+    lv_obj_align(ssh_dlg_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_add_event_cb(ssh_dlg_kb, ssh_dlg_enter_cb, LV_EVENT_READY, NULL);
+    char pb[192];
+    if (modo) snprintf(pb, sizeof pb, "%s", ssh_clave_cfg);
+    else snprintf(pb, sizeof pb, "%d", ssh_puerto_cfg);
+    lv_textarea_set_text(ssh_dlg_ta, pb);
+    lv_textarea_set_cursor_pos(ssh_dlg_ta, LV_TEXTAREA_CURSOR_LAST);
+    kt_set_campo(ssh_dlg_kb, ssh_dlg_ta);
+    kp_limpiar();
+}
+
+void lino_abrir_puerto_ssh(void) { ssh_dlg_abrir(0); }
+
+void lino_abrir_red(void) {
+    if (ssh_dlg) ssh_dlg_cerrar();
+    lino_cerrar_cajon();
+    if (panel) { lv_obj_delete(panel); panel = NULL; panel_hora = panel_fecha = NULL; }
+    pagina_crear("Ajustes de red", 6);
+    ssh_leer();
+    int y = U(136);
+    red_wifi_val = pagina_fila(pagina, y, &li_wifi, "Wi-Fi", "", red_wifi_cb);
+    y += U(120);
+    red_ip_val = pagina_fila(pagina, y, &li_red, "Dirección IP", "", red_ip_cb);
+    y += U(120);
+    red_ssh_val = pagina_fila(pagina, y, &li_ssh, "Servidor SSH", "", red_ssh_cb);
+    y += U(120);
+    red_puerto_val = pagina_fila(pagina, y, &li_red, "Puerto SSH", "", red_puerto_cb);
+    y += U(120);
+    red_auto_val = pagina_fila(pagina, y, &li_refresh, "Iniciar SSH con Lino", "", red_ssh_auto_cb);
+    y += U(120);
+    red_pass_val = pagina_fila(pagina, y, &li_ssh, "Sin comprobación de contraseña", "", red_ssh_pass_cb);
+    y += U(120);
+    red_clave_modo_val = pagina_fila(pagina, y, &li_ssh, "Archivo de claves", "", red_clave_cb);
+    y += U(128);
+    lv_obj_t *card = caja(pagina);
+    lv_obj_set_pos(card, U(48), y);
+    lv_obj_set_size(card, U(976), U(280));
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(card, NUBE, 0);
+    lv_obj_set_style_border_width(card, U(2), 0);
+    lv_obj_set_style_border_color(card, LINEA, 0);
+    lv_obj_set_style_radius(card, U(26), 0);
+    texto_en(card, f_app, "Clave pública SSH", U(32), U(28), TINTA);
+    red_clave_val = texto_en(card, f_micro, "", U(32), U(80), GRIS);
+    lv_obj_set_width(red_clave_val, U(912));
+    lv_label_set_long_mode(red_clave_val, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_t *ayuda = texto_en(card, f_texto,
+             "Copia ahí tu clave pública (authorized_keys) para entrar por SSH "
+             "como root. Lino vigila el servidor cada 3 s y lo relanza si deja "
+             "de escuchar.",
+             U(32), U(152), GRIS_2);
+    lv_obj_set_width(ayuda, U(912));
+    lv_label_set_long_mode(ayuda, LV_LABEL_LONG_MODE_WRAP);
+    red_actualizar();
+    kp_limpiar();
+}
+
 static void al_volver_acerca(lv_event_t *e) { (void)e; lino_abrir_ajustes(); }
 
 void lino_abrir_acerca(void) {
@@ -1035,6 +1983,8 @@ void lino_abrir_acerca(void) {
     lv_obj_align(card, LV_ALIGN_TOP_MID, 0, U(336));
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(card, NUBE, 0);
+    lv_obj_set_style_border_width(card, U(2), 0);
+    lv_obj_set_style_border_color(card, LINEA, 0);
     lv_obj_set_style_radius(card, U(32), 0);
     const char *lineas[] = {"Escrita en C con LVGL 9.6 y sin KOReader.",
                             "Desliza desde arriba para abrir el panel.",
@@ -1045,6 +1995,8 @@ void lino_abrir_acerca(void) {
         lv_obj_set_style_radius(p, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(p, BLANCO, 0);
+        lv_obj_set_style_border_width(p, U(2), 0);
+        lv_obj_set_style_border_color(p, LINEA, 0);
         lv_obj_set_pos(p, U(36), U(58 + i * 108));
         lv_obj_t *ii = imagen(p, i == 0 ? &li_apps : i == 1 ? &li_bell : &li_book, TINTA);
         lv_image_set_scale(ii, 130);
@@ -1184,6 +2136,8 @@ void lino_abrir_actualizar(void) {
     lv_obj_align(card, LV_ALIGN_TOP_MID, 0, U(350));
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(card, NUBE, 0);
+    lv_obj_set_style_border_width(card, U(2), 0);
+    lv_obj_set_style_border_color(card, LINEA, 0);
     lv_obj_set_style_radius(card, U(32), 0);
     act_msg = texto_en(card, f_cuerpo, "", U(44), U(44), TINTA);
     lv_obj_set_width(act_msg, U(888));
@@ -1205,6 +2159,8 @@ void lino_abrir_actualizar(void) {
     lv_obj_align(act_btn2, LV_ALIGN_BOTTOM_MID, 0, -U(152));
     lv_obj_set_style_bg_opa(act_btn2, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(act_btn2, NUBE, 0);
+    lv_obj_set_style_border_width(act_btn2, U(2), 0);
+    lv_obj_set_style_border_color(act_btn2, LINEA, 0);
     lv_obj_set_style_radius(act_btn2, LV_RADIUS_CIRCLE, 0);
     pulsable(act_btn2, act_btn2_cb, NULL);
     act_btn2_lbl = texto(act_btn2, f_app, "Buscar de nuevo");
@@ -1407,6 +2363,8 @@ static lv_obj_t *cal_boton_redondo(lv_obj_t *p, int x, int y, int d, const char 
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(b, NUBE, 0);
     lv_obj_set_style_bg_color(b, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(b, U(2), 0);
+    lv_obj_set_style_border_color(b, LINEA, 0);
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     pulsable(b, cb, dato);
     lv_obj_t *l = texto(b, f_tarj_tit, g);
@@ -1700,6 +2658,8 @@ static void cal_app_mostrar(void) {
     lv_obj_set_pos(bt, U(40), U(30));
     lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(bt, NUBE, 0);
+    lv_obj_set_style_border_width(bt, U(2), 0);
+    lv_obj_set_style_border_color(bt, LINEA, 0);
     lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
     pulsable(bt, cal_app_cerrar_cb, NULL);
     lv_obj_t *bi = imagen(bt, &li_back, TINTA);
@@ -1758,6 +2718,8 @@ static void cal_app_mostrar(void) {
         lv_obj_set_size(c, U(976), U(112));
         lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(c, NUBE, 0);
+        lv_obj_set_style_border_width(c, U(2), 0);
+        lv_obj_set_style_border_color(c, LINEA, 0);
         lv_obj_set_style_radius(c, U(26), 0);
         texto_en(c, f_peq, ev->hora, U(24), U(36), TINTA);
         lv_obj_t *t = texto_en(c, f_app, ev->titulo, U(148), U(28), TINTA);
@@ -1776,6 +2738,8 @@ static void cal_app_mostrar(void) {
         lv_obj_set_style_bg_opa(x, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(x, BLANCO, 0);
         lv_obj_set_style_bg_color(x, PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_border_width(x, U(2), 0);
+        lv_obj_set_style_border_color(x, LINEA, 0);
         lv_obj_set_style_radius(x, LV_RADIUS_CIRCLE, 0);
         pulsable(x, cal_evento_borrar_cb, (void *)(intptr_t)ids[i]);
         lv_obj_t *xi = imagen(x, &li_close, TINTA);
@@ -1863,6 +2827,8 @@ static void cal_dialogo_abrir(void) {
     lv_obj_set_pos(bt, U(40), U(30));
     lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(bt, NUBE, 0);
+    lv_obj_set_style_border_width(bt, U(2), 0);
+    lv_obj_set_style_border_color(bt, LINEA, 0);
     lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
     pulsable(bt, cal_dlg_cancelar_cb, NULL);
     lv_obj_t *bi = imagen(bt, &li_close, TINTA);
@@ -1894,7 +2860,8 @@ static void cal_dialogo_abrir(void) {
     lv_textarea_set_placeholder_text(cal_dlg_ta, "Escribe el título");
     lv_obj_set_style_bg_opa(cal_dlg_ta, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(cal_dlg_ta, NUBE, 0);
-    lv_obj_set_style_border_width(cal_dlg_ta, 0, 0);
+    lv_obj_set_style_border_width(cal_dlg_ta, U(2), 0);
+    lv_obj_set_style_border_color(cal_dlg_ta, LINEA, 0);
     lv_obj_set_style_radius(cal_dlg_ta, U(26), 0);
     lv_obj_set_style_pad_left(cal_dlg_ta, U(24), 0);
     lv_obj_set_style_pad_right(cal_dlg_ta, U(24), 0);
@@ -1911,6 +2878,8 @@ static void cal_dialogo_abrir(void) {
     lv_obj_set_size(men, U(120), U(88));
     lv_obj_set_style_bg_opa(men, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(men, NUBE, 0);
+    lv_obj_set_style_border_width(men, U(2), 0);
+    lv_obj_set_style_border_color(men, LINEA, 0);
     lv_obj_set_style_radius(men, U(26), 0);
     pulsable(men, cal_dlg_hora_cb, (void *)(intptr_t)-30);
     lv_obj_t *ml = texto(men, f_app, "− 30");
@@ -1923,6 +2892,8 @@ static void cal_dialogo_abrir(void) {
     lv_obj_set_size(mas, U(120), U(88));
     lv_obj_set_style_bg_opa(mas, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(mas, NUBE, 0);
+    lv_obj_set_style_border_width(mas, U(2), 0);
+    lv_obj_set_style_border_color(mas, LINEA, 0);
     lv_obj_set_style_radius(mas, U(26), 0);
     pulsable(mas, cal_dlg_hora_cb, (void *)(intptr_t)30);
     lv_obj_t *pl = texto(mas, f_app, "+ 30");
@@ -1934,8 +2905,8 @@ static void cal_dialogo_abrir(void) {
        Montserrat 28 es el respaldo para los símbolos ⇧ ⌫ ↵. */
     lv_font_t *letra_kb = (lv_font_t *)f_peq;
     lv_font_t *especial_kb = (lv_font_t *)f_app;
-    if (!letra_kb->fallback) letra_kb->fallback = &lv_font_montserrat_28;
-    if (!especial_kb->fallback) especial_kb->fallback = &lv_font_montserrat_28;
+    teclado_fallback(letra_kb);
+    teclado_fallback(especial_kb);
     cal_dlg_kb = kt_crear(cal_dialogo, letra_kb, especial_kb);
     lv_obj_align(cal_dlg_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_add_event_cb(cal_dlg_kb, cal_dlg_enter_cb, LV_EVENT_READY, NULL);
@@ -1978,7 +2949,7 @@ static void cal_editar_dibujar(void) {
     lv_obj_set_pos(han, W / 2 - U(60), U(20));
     lv_obj_set_size(han, U(120), U(8));
     lv_obj_set_style_bg_opa(han, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(han, GRIS_2, 0);
+    lv_obj_set_style_bg_color(han, lv_color_hex(0xBEBEBE), 0);
     lv_obj_set_style_radius(han, LV_RADIUS_CIRCLE, 0);
 
     texto_en(sheet, f_tarj_tit, "Calendario", U(56), U(46), TINTA);
@@ -1994,6 +2965,8 @@ static void cal_editar_dibujar(void) {
         lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(c, i == cal_variante ? TINTA : NUBE, 0);
         lv_obj_set_style_bg_color(c, i == cal_variante ? TINTA_2 : PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_border_width(c, U(2), 0);
+        lv_obj_set_style_border_color(c, LINEA, 0);
         lv_obj_set_style_radius(c, U(26), 0);
         pulsable(c, cal_variante_cb, (void *)(intptr_t)i);
         texto_en(c, f_titulo2, nombres[i], U(24), U(20), i == cal_variante ? BLANCO : TINTA);
@@ -2268,6 +3241,8 @@ static void dock_redibujar(void) {
         lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(c, NUBE, 0);
         lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+        lv_obj_set_style_border_width(c, U(2), 0);
+        lv_obj_set_style_border_color(c, LINEA, 0);
         lv_obj_set_style_radius(c, U(34), 0);
         lv_obj_add_event_cb(c, dock_click_cb, LV_EVENT_CLICKED, (void *)(intptr_t)ids[i]);
         lv_obj_add_event_cb(c, dock_largo_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)ids[i]);
@@ -2308,6 +3283,8 @@ static void dock_fila(lv_obj_t *p, int y, const char *txt, lv_event_cb_t cb, int
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(c, NUBE, 0);
     lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(c, U(2), 0);
+    lv_obj_set_style_border_color(c, LINEA, 0);
     lv_obj_set_style_radius(c, U(24), 0);
     pulsable(c, cb, (void *)(intptr_t)op);
     texto_en(c, f_app, txt, U(28), U(20), TINTA);
@@ -2467,6 +3444,8 @@ static void dock_menu_dibujar(void) {
             lv_obj_set_style_bg_color(c,
                 actual_id && strcmp(op->id, actual_id) == 0 ? PULSO : NUBE, 0);
             lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
+            lv_obj_set_style_border_width(c, U(2), 0);
+            lv_obj_set_style_border_color(c, LINEA, 0);
             lv_obj_set_style_radius(c, U(22), 0);
             pulsable(c, dock_menu_elige_cb, (void *)(intptr_t)i);
             lv_obj_t *ic = imagen(c, op->icono, TINTA);
@@ -2535,6 +3514,10 @@ static void acceso_home(lv_obj_t *p, int cx, int y, const lv_image_dsc_t *ic,
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(c, principal ? TINTA : NUBE, 0);
     lv_obj_set_style_bg_color(c, principal ? TINTA_2 : PULSO, LV_STATE_PRESSED);
+    if (!principal) {
+        lv_obj_set_style_border_width(c, U(2), 0);
+        lv_obj_set_style_border_color(c, LINEA, 0);
+    }
     pulsable(c, cb, NULL);
     lv_obj_t *im = imagen(c, ic, principal ? BLANCO : TINTA);
     lv_obj_center(im);
@@ -2635,9 +3618,9 @@ static void construir_pagina_inicio(lv_obj_t *p) {
     lv_obj_t *ci = imagen(cc, &li_book, TINTA);
     lv_image_set_scale(ci, 160);
     lv_obj_center(ci);
-    texto_en(card, f_micro, "CONTINUAR", U(138), U(22), lv_color_hex(0xBFBFBF));
+    texto_en(card, f_micro, "CONTINUAR", U(138), U(22), lv_color_hex(0xD2D2D2));
     texto_en(card, f_tarj_tit, "Bible Study Hub", U(138), U(46), BLANCO);
-    texto_en(card, f_texto, "Lectura y estudio · RV1960", U(138), U(98), lv_color_hex(0xC4C4C4));
+    texto_en(card, f_texto, "Lectura y estudio · RV1960", U(138), U(98), lv_color_hex(0xD6D6D6));
     lv_obj_t *go = imagen(card, &li_arrow, BLANCO);
     lv_image_set_scale(go, 140);
     lv_obj_align(go, LV_ALIGN_RIGHT_MID, -U(30), 0);
@@ -2694,7 +3677,7 @@ static void cajon_tile(lv_obj_t *p, int cx, int y, LinoLanzador *app) {
     lv_obj_set_style_bg_color(c, BLANCO, 0);
     lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
     lv_obj_set_style_radius(c, U(12), 0);
-    lv_obj_set_style_border_width(c, U(1), 0);
+    lv_obj_set_style_border_width(c, U(2), 0);
     lv_obj_set_style_border_color(c, LINEA, 0);
     lv_obj_set_style_clip_corner(c, true, 0);
     pulsable(c, cajon_lanzador_cb, app);
@@ -2717,7 +3700,7 @@ static void cajon_addon_tile(lv_obj_t *p, int cx, int y, LinoMiniApp *app) {
     lv_obj_set_style_bg_color(c, BLANCO, 0);
     lv_obj_set_style_bg_color(c, PULSO, LV_STATE_PRESSED);
     lv_obj_set_style_radius(c, U(12), 0);
-    lv_obj_set_style_border_width(c, U(1), 0);
+    lv_obj_set_style_border_width(c, U(2), 0);
     lv_obj_set_style_border_color(c, LINEA, 0);
     lv_obj_set_style_clip_corner(c, true, 0);
     pulsable(c, cajon_addon_cb, app);
@@ -2778,6 +3761,8 @@ void lino_mostrar_cajon(void) {
     lv_obj_set_pos(bt, U(40), U(14));
     lv_obj_set_style_bg_opa(bt, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(bt, NUBE, 0);
+    lv_obj_set_style_border_width(bt, U(2), 0);
+    lv_obj_set_style_border_color(bt, LINEA, 0);
     lv_obj_set_style_radius(bt, LV_RADIUS_CIRCLE, 0);
     pulsable(bt, cajon_cerrar_cb, NULL);
     lv_obj_t *bi = imagen(bt, &li_back, TINTA);
@@ -2954,7 +3939,7 @@ static void construir_inicio(void) {
     lv_obj_set_size(pil, U(360), U(8));
     lv_obj_align(pil, LV_ALIGN_BOTTOM_MID, 0, -U(18));
     lv_obj_set_style_bg_opa(pil, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(pil, lv_color_hex(0xB7B7B7), 0);
+    lv_obj_set_style_bg_color(pil, lv_color_hex(0xCDCDCD), 0);
     lv_obj_set_style_radius(pil, LV_RADIUS_CIRCLE, 0);
 
     /* Barra de estado: va la última para quedar por encima de las páginas. */
@@ -2987,6 +3972,11 @@ static void estado_pintar(void) {
         char bl[48];
         brillo_etiqueta(bl, sizeof bl, est_brillo);
         lv_label_set_text(aj_brillo_val, bl);
+    }
+    if (red_wifi_val) {
+        /* La página de red está abierta: refresca Wi-Fi, IP y SSH. */
+        ssh_leer();
+        red_actualizar();
     }
     if (btn_badge) {
         if (n_notis > 0) {
@@ -3141,4 +4131,12 @@ void lino_crear(void (*al_salir)(lv_event_t *)) {
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
     construir_inicio();
     lv_timer_create(reloj_tick, 20000, NULL);
+    if (!es_demo) {
+        /* SSH autónomo: lee la configuración (activo, iniciar con Lino, puerto,
+           -n y claves); arranca o reinicia al iniciar Lino si el dropbear no
+           usa la configuración y se vigila cada 3 s. */
+        ssh_config_leer();
+        ssh_vigilar(NULL);
+        lv_timer_create(ssh_vigilar, 3000, NULL);
+    }
 }

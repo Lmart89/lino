@@ -31,6 +31,8 @@ ICONOS = [
     ("li_folio", os.path.join(LINO, "folio.svg"), 56, 56),
     ("li_documentos", os.path.join(LINO, "documentos.svg"), 56, 56),
     ("li_fondo", os.path.join(LINO, "fondo.svg"), 56, 56),
+    ("li_red", os.path.join(UI, "red.svg"), 56, 56),
+    ("li_ssh", os.path.join(UI, "ssh.svg"), 56, 56),
 ]
 
 

@@ -2,7 +2,7 @@
 #pragma once
 #include "lvgl.h"
 
-#define LINO_VERSION "0.5"
+#define LINO_VERSION "0.7"
 
 void lino_crear(void (*al_salir)(lv_event_t *));
 void lino_salir(void);
@@ -19,6 +19,10 @@ void lino_abrir_actualizar(void);
 void lino_abrir_fondos(const char *tipo);
 /* Lista de add-ons detectados en /mnt/us/lino/apps (Ajustes → Aplicaciones). */
 void lino_abrir_apps(void);
+/* Ajustes de red: Wi-Fi, dirección IP y servidor SSH (Ajustes → Ajustes de red). */
+void lino_abrir_red(void);
+/* Diálogo para cambiar el puerto del servidor SSH (también para pruebas). */
+void lino_abrir_puerto_ssh(void);
 /* Abre Calendario y su diálogo de Nuevo evento (también para pruebas). */
 void lino_calendario_nuevo_evento(void);
 
