@@ -79,7 +79,8 @@ ajustes rápidos.
   variantes acentuadas al mantener una letra, borrado sostenido y espacio inteligente.
   Sustituye al teclado genérico `lv_keyboard` de LVGL; su API (`kt_crear`, `kt_set_campo`,
   `kt_liberar`) queda disponible para cualquier otra entrada de texto de las apps de Lino.
-  Hoy la única entrada de texto de la interfaz es el título de Nuevo evento.
+  Hoy las entradas de texto de la interfaz son el título de Nuevo evento y los
+  diálogos de **Puerto SSH** y **Archivo de claves** de Ajustes de red.
 - **Panel deslizable:** se abre tocando la barra superior o deslizando hacia abajo desde ella.
   - Wi-Fi, Luz, Reposo y Refrescar. Luz alterna entre apagado y el último brillo usado.
   - **Brillo de 0 a 24** (`flIntensity`): deslizador continuo y botones **−** / **+** que
@@ -239,7 +240,7 @@ Bocetos de diseño: [Inicio](docs/diseno/01_inicio.png) ·
 
 ## Estado y próximos pasos
 
-Build actual **Lino 0.7**: 1.051.520 bytes, md5 `7c0216bb64a04b9463b8a8fab68c06f8`.
+Build actual **Lino 0.7**: 1.053.008 bytes, md5 `fe3c605a6fe9337cdd6cc9efd1ba770b`.
 
 **Verificado en el PW3 el 28 de diciembre de 2026:** el diseño 0.7 (Inicio con tipografía
 Inter Bold más grande y bordes oscuros) se ve correctamente en el dispositivo, y el servidor
@@ -247,6 +248,15 @@ SSH autónomo se probó matando el dropbear que escuchaba en el puerto 2222: Lin
 lanzó su propio dropbear (`/tmp/lino_dropbear.pid`) en ~1,1 s sin intervención externa. Pista:
 en el FUSE de `/mnt/us`, `access(X_OK)` devuelve `EACCES` aunque el archivo sea 0777; por eso
 la gestión de SSH comprueba los bits de modo con `stat()`.
+
+**Verificado en el arnés de escritorio el 29 de diciembre de 2026:** la personalización de
+SSH en Ajustes de red muestra las siete filas y la tarjeta de clave pública; en el modo `ui`
+se cambió el puerto a 2223 y se aplicó, «Sin comprobación de contraseña» pasó a
+«Desactivada (peligro)», «Iniciar SSH con Lino» pasó a «No», y «Archivo de claves» abre su
+diálogo, rechaza rutas que no terminan en `/authorized_keys` y acepta una ruta propia
+(`/mnt/us/.ssh/authorized_keys`). **Pendiente de probar en el PW3** el cambio real de puerto
+(reglas de `iptables` y `-p`), `-n` y `-D` en el dropbear lanzado, la persistencia en
+`config/red.tsv` y el reinicio automático al cambiar estas opciones.
 
 **Probado en el PC el 27 de diciembre de 2026 (sin PW3):** `lino_actualizar.py buscar`
 contra GitHub real responde «Todavía no hay versiones publicadas en GitHub» (el repositorio aún

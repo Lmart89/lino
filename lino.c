@@ -730,8 +730,9 @@ static void ssh_leer(void) {
         ssh_activo = ssh_deseo;
         ssh_puerto = ssh_activo ? ssh_puerto_cfg : 0;
         ssh_activo_n = ssh_sin_contrasena;
-        snprintf(ssh_clave, sizeof ssh_clave,
-                 "/mnt/us/koreader/settings/SSH/authorized_keys");
+        snprintf(ssh_clave, sizeof ssh_clave, "%s",
+                 ssh_clave_cfg[0] ? ssh_clave_cfg
+                                  : "/mnt/us/koreader/settings/SSH/authorized_keys");
         return;
     }
     ssh_activo = 0; ssh_puerto = 0; ssh_clave[0] = 0;
@@ -799,7 +800,11 @@ static void ssh_detener(void) {
     for (int i = 0; i < n && i < 32; i++)
         if (pids[i] > 1) kill(pids[i], SIGKILL);
     if (n > 0) ssh_reg("detener: %d sobrevivieron, SIGKILL", n);
+    /* Cierra el hueco del puerto configurado y también el del puerto donde
+       escuchaba un dropbear ajeno a la configuración (p. ej. 2222 si la
+       configuración ya es 2223), para no dejar reglas huérfanas. */
     ssh_firewall_cerrar(ssh_puerto_cfg);
+    if (puerto > 0 && puerto != ssh_puerto_cfg) ssh_firewall_cerrar(puerto);
     unlink(SSH_PID);
 }
 
@@ -994,8 +999,6 @@ static int ssh_aplicar_sin_contrasena(int activar) {
     return ok && ssh_activo;
 }
 
-/* Ruta propia de authorized_keys. Vacía = detección automática. dropbear lee
-   el archivo en cada inicio de sesión, así que no hace falta reiniciarlo. */
 /* Carpeta que contiene authorized_keys a partir de la ruta propia
    (dropbear recibe la carpeta con -D). Devuelve 0 si la ruta no vale. */
 static int ssh_clave_carpeta(char *b, size_t n) {
